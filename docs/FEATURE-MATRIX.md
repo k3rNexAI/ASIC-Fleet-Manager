@@ -2,15 +2,16 @@
 
 | Возможность | ASIC Fleet Manager сейчас | Следующие этапы |
 |---|---|---|
-| Windows 10/11 desktop | WPF на .NET 10 | EXE publish, подпись/installer |
-| Braiins REST scan | IP/CIDR/range, модели/версии, constraints/config pools | подробные board metrics/errors, фильтры/экспорт |
-| Массовый tuner | Continuous/Normal, capability gate, preview и verification | профили targets/DPS; только после API contract tests |
+| Windows 10/11 desktop | WPF на .NET 10, assembly/file version 0.3.0 | EXE publish, подпись/installer |
+| Braiins REST scan | Редактор нескольких включаемых диапазонов, IPv4/CIDR/сокращённый end IP; базовые сведения о майнерах | подробные board metrics/errors, фильтры/экспорт |
+| Выбор устройств | Single, Ctrl/Shift multi-select, Select All/Clear | сохранённые группы выборки и фильтры |
+| Массовый tuner | Continuous/Normal, capability gate, preview и verification для выбранных ASIC | профили targets/DPS; только после API contract tests |
 | Пулы | primary+backup editor, применяет список к одной существующей группе выбранных ASIC | сохранённые profile presets и проверенная семантика failover |
-| Очередь | ограниченные worker-ы, результаты на каждый ASIC | отмена, retry после повторного чтения, импорт списка targets |
+| Очередь | ограниченные worker-ы, результаты на каждый ASIC; пакетные операции по выбранным строкам | отмена, retry после повторного чтения, импорт списка targets |
 | Безопасность | пароль в `PasswordBox`, секреты не сохраняются/не логируются | Windows Credential Manager, отдельный секретный профиль |
 | Инвентаризация | базовая таблица адрес/модель/версия/тюнер/группа | расширенная диагностика, хэшрейт, платы, логи |
 | Braiins Toolbox parity | ограниченная часть: discovery, tuner, pools | firmware, miner actions, cooling, advanced settings, logs, CLI |
-| BTC Tools parity | конфиг основных/резервных endpoint-ов в LAN | IP range groups, имена worker-шаблонов, CSV import/export |
+| BTC Tools parity | IP range editor с enable/disable строк, комментариями/метками и мультивыбором ASIC | иерархические группы диапазонов, мониторинг/refresh, worker-шаблоны, CSV import/export |
 | Другие производители/stock firmware | не включены | отдельные transport adapters и безопасные capability checks |
 
 ## Решения для следующего релиза
@@ -19,4 +20,4 @@
 2. Проверить, как Braiins OS интерпретирует порядок pools внутри группы, включая фактическое переключение после отказа primary endpoint. Пока что «backup» — ярлык/порядок отправки, не гарантия failover.
 3. Добавить автоматизированные контрактные тесты на fake API: login, unsupported Continuous, timeout после записи, сохранение стратегии, response omitting password.
 4. Реализовать сохранение профилей без паролей либо шифрованное хранение с Windows Credential Manager.
-5. После успешных Windows 10/11 device tests — сделать publish x64/ARM64 single-file, затем рассмотреть installer и цифровую подпись.
+5. После успешных Windows 10/11 device tests — рассмотреть ARM64, installer и цифровую подпись.

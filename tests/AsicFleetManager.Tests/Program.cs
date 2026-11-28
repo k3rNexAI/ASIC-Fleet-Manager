@@ -9,11 +9,16 @@ var range = IpAddressParser.ParseMany("10.0.0.1-10.0.0.3");
 Assert(range.Count == 3, "Включительный диапазон должен содержать три IP.");
 Assert(range[0].ToString() == "10.0.0.1" && range[2].ToString() == "10.0.0.3", "Порядок диапазона должен быть числовым.");
 
+var shortenedRange = IpAddressParser.ParseMany("192.168.1.100~103");
+Assert(shortenedRange.Count == 4 && shortenedRange[^1].ToString() == "192.168.1.103", "Сокращённый конечный октет должен дополняться октетами начального IP.");
+
 var cidr = IpAddressParser.ParseMany("192.168.1.0/30");
 Assert(cidr.Select(ip => ip.ToString()).SequenceEqual(new[] { "192.168.1.0", "192.168.1.1", "192.168.1.2", "192.168.1.3" }), "CIDR /30 должен включать адреса сети и broadcast.");
 
 var unique = IpAddressParser.ParseMany("10.0.0.1,10.0.0.1;10.0.0.2");
 Assert(unique.Count == 2, "Дубли должны удаляться.");
+var mixedRanges = IpAddressParser.ParseMany("10.0.0.1-10.0.0.2;10.0.0.3~3");
+Assert(mixedRanges.Count == 3, "Полные hyphen-диапазоны и сокращённые tilde-диапазоны должны комбинироваться.");
 var lastIpv4 = IpAddressParser.ParseMany("255.255.255.255/32");
 Assert(lastIpv4.Count == 1 && lastIpv4[0].ToString() == "255.255.255.255", "Граничный IPv4 /32 должен завершаться без переполнения.");
 

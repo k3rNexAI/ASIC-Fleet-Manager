@@ -21,7 +21,7 @@ public static class IpAddressParser
         {
             var token = raw.Trim();
             if (token.Contains('/')) AddCidr(token, result, maximum);
-            else if (token.Contains('-')) AddRange(token, result, maximum);
+            else if (token.Contains('-') || token.Contains('~')) AddRange(token, result, maximum);
             else AddSingle(token, result);
 
             if (result.Count > maximum)
@@ -41,12 +41,14 @@ public static class IpAddressParser
 
     private static void AddRange(string text, ISet<uint> values, int maximum)
     {
-        var pair = text.Split('-', 2, StringSplitOptions.TrimEntries);
+        var separator = text.Contains('~') ? '~' : '-';
+        var pair = text.Split(separator, 2, StringSplitOptions.TrimEntries);
         if (pair.Length != 2) throw new FormatException($"Некорректный диапазон: {text}");
         AddSingle(pair[0], values);
-        AddSingle(pair[1], values);
-        var start = ToUInt32(IPAddress.Parse(pair[0]));
-        var end = ToUInt32(IPAddress.Parse(pair[1]));
+        var startAddress = IPAddress.Parse(pair[0]);
+        var endAddress = ExpandRangeEnd(startAddress, pair[1], text);
+        var start = ToUInt32(startAddress);
+        var end = ToUInt32(endAddress);
         if (end < start || (ulong)end - start + 1 > (ulong)maximum)
             throw new FormatException($"Диапазон {text} пуст или превышает лимит {maximum} адресов.");
         for (var current = start; ; current++)
@@ -54,6 +56,24 @@ public static class IpAddressParser
             values.Add(current);
             if (current == end) break; // Без проверки здесь uint переполнился бы после 255.255.255.255.
         }
+    }
+
+    /// <summary>
+    /// BTC Tools accepts a shortened end address. Missing leading octets are copied
+    /// from the start address, so «192.168.1.100~120» ends at 192.168.1.120.
+    /// </summary>
+    private static IPAddress ExpandRangeEnd(IPAddress startAddress, string endText, string originalRange)
+    {
+        var endParts = endText.Split('.');
+        if (endParts.Length is < 1 or > 4 || endParts.Any(part => !byte.TryParse(part, out _)))
+            throw new FormatException($"Некорректный конечный IPv4-адрес в диапазоне: {originalRange}");
+
+        var startParts = startAddress.ToString().Split('.');
+        var expandedParts = startParts.Take(4 - endParts.Length).Concat(endParts).ToArray();
+        var expanded = string.Join('.', expandedParts);
+        if (!IPAddress.TryParse(expanded, out var address) || address.AddressFamily != AddressFamily.InterNetwork)
+            throw new FormatException($"Некорректный конечный IPv4-адрес в диапазоне: {originalRange}");
+        return address;
     }
 
     private static void AddCidr(string text, ISet<uint> values, int maximum)

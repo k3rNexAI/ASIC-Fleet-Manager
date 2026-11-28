@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using AsicFleetManager.ViewModels;
 
 namespace AsicFleetManager;
@@ -18,8 +19,15 @@ public partial class MainWindow : Window
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning,
             MessageBoxResult.No) == MessageBoxResult.Yes;
+        _viewModel.RequestSelectAllGrid += () => DeviceGrid.SelectAll();
+        _viewModel.RequestClearGridSelection += () => DeviceGrid.UnselectAll();
         DataContext = _viewModel;
     }
+
+    private void DeviceGrid_OnSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        _viewModel.UpdateGridSelection(
+            e.AddedItems.OfType<DeviceRow>(),
+            e.RemovedItems.OfType<DeviceRow>());
 
     private void MinerPasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e) =>
         _viewModel.SetPassword(MinerPasswordBox.Password);
