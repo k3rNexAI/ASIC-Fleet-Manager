@@ -1,9 +1,12 @@
+using System.Collections;
 using System.Diagnostics;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Net;
 using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using AsicFleetManager.ViewModels;
 
@@ -14,6 +17,8 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private readonly List<(DataGridColumn Column, ListSortDirection Direction)> _sortOrder = [];
     private readonly Dictionary<DataGridColumn, string> _columnHeaders = [];
+    private readonly List<DataGridColumn> _dynamicPoolColumns = [];
+    private DataGridColumn? _operationColumn;
 
     public MainWindow()
     {
@@ -32,11 +37,69 @@ public partial class MainWindow : Window
         _viewModel.RequestSelectAllGrid += () => DeviceGrid.SelectAll();
         _viewModel.RequestClearGridSelection += () => DeviceGrid.UnselectAll();
         DataContext = _viewModel;
+        _operationColumn = DeviceGrid.Columns.Single(column => column.SortMemberPath == nameof(DeviceRow.Operation));
+        _viewModel.Devices.CollectionChanged += Devices_OnCollectionChanged;
 
         var ipColumn = DeviceGrid.Columns.Single(column => column.SortMemberPath == nameof(DeviceRow.IpSortKey));
         _sortOrder.Add((ipColumn, ListSortDirection.Ascending));
         ApplySortDescriptions();
         UpdateSortHeaders();
+    }
+
+    private void Devices_OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        var poolCount = _viewModel.Devices.Select(row => row.Snapshot.Pools.Count).DefaultIfEmpty(0).Max();
+        var currentCount = _dynamicPoolColumns.Count / 2;
+        if (poolCount == currentCount) return;
+
+        foreach (var column in _dynamicPoolColumns)
+        {
+            DeviceGrid.Columns.Remove(column);
+            _columnHeaders.Remove(column);
+            _sortOrder.RemoveAll(item => ReferenceEquals(item.Column, column));
+        }
+        _dynamicPoolColumns.Clear();
+
+        if (_operationColumn is null) return;
+        var insertionIndex = DeviceGrid.Columns.IndexOf(_operationColumn);
+        for (var index = 0; index < poolCount; index++)
+        {
+            var poolNumber = index + 1;
+            var urlColumn = CreatePoolColumn($"Pool {poolNumber}", $"Snapshot.Pools[{index}].Url", $"PoolUrl:{index}", 220);
+            var workerColumn = CreatePoolColumn($"Worker {poolNumber}", $"Snapshot.Pools[{index}].Worker", $"PoolWorker:{index}", 170);
+            DeviceGrid.Columns.Insert(insertionIndex++, urlColumn);
+            DeviceGrid.Columns.Insert(insertionIndex++, workerColumn);
+            _dynamicPoolColumns.Add(urlColumn);
+            _dynamicPoolColumns.Add(workerColumn);
+            _columnHeaders[urlColumn] = $"Pool {poolNumber}";
+            _columnHeaders[workerColumn] = $"Worker {poolNumber}";
+        }
+
+        ApplySortDescriptions();
+        UpdateSortHeaders();
+    }
+
+    private static DataGridTextColumn CreatePoolColumn(string header, string bindingPath, string sortMemberPath, double width)
+    {
+        var valueBinding = new Binding(bindingPath)
+        {
+            Mode = BindingMode.OneWay,
+            FallbackValue = "",
+            TargetNullValue = ""
+        };
+        var elementStyle = new Style(typeof(TextBlock));
+        elementStyle.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap));
+        elementStyle.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
+        elementStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(bindingPath) { Mode = BindingMode.OneWay }));
+
+        return new DataGridTextColumn
+        {
+            Header = header,
+            Binding = valueBinding,
+            SortMemberPath = sortMemberPath,
+            Width = new DataGridLength(width),
+            ElementStyle = elementStyle
+        };
     }
 
     private void DeviceGrid_OnSorting(object sender, DataGridSortingEventArgs e)
@@ -70,12 +133,58 @@ public partial class MainWindow : Window
 
     private void ApplySortDescriptions()
     {
-        using (_viewModel.DeviceView.DeferRefresh())
+        if (_viewModel.DeviceView is not ListCollectionView deviceView) return;
+        using (deviceView.DeferRefresh())
         {
-            _viewModel.DeviceView.SortDescriptions.Clear();
-            foreach (var (column, direction) in _sortOrder)
-                _viewModel.DeviceView.SortDescriptions.Add(new SortDescription(column.SortMemberPath, direction));
+            deviceView.SortDescriptions.Clear();
+            deviceView.CustomSort = new DeviceRowSortComparer(_sortOrder
+                .Select(item => (item.Column.SortMemberPath, item.Direction))
+                .ToArray());
         }
+    }
+
+    private sealed class DeviceRowSortComparer(IReadOnlyList<(string SortMemberPath, ListSortDirection Direction)> sortOrder) : IComparer
+    {
+        public int Compare(object? x, object? y)
+        {
+            if (ReferenceEquals(x, y)) return 0;
+            if (x is not DeviceRow left) return -1;
+            if (y is not DeviceRow right) return 1;
+
+            foreach (var (sortMemberPath, direction) in sortOrder)
+            {
+                var result = CompareField(sortMemberPath, left, right);
+                if (result != 0) return direction == ListSortDirection.Ascending ? result : -result;
+            }
+            return 0;
+        }
+
+        private static int CompareField(string field, DeviceRow left, DeviceRow right)
+        {
+            if (field == nameof(DeviceRow.IpSortKey)) return left.IpSortKey.CompareTo(right.IpSortKey);
+            if (field == nameof(DeviceRow.Model)) return CompareText(left.Model, right.Model);
+            if (field == nameof(DeviceRow.Firmware)) return CompareText(left.Firmware, right.Firmware);
+            if (field == nameof(DeviceRow.Tuner)) return CompareText(left.Tuner, right.Tuner);
+            if (field == nameof(DeviceRow.Status)) return CompareText(left.Status, right.Status);
+            if (field == nameof(DeviceRow.Operation)) return CompareText(left.Operation, right.Operation);
+            if (field.StartsWith("PoolUrl:", StringComparison.Ordinal) &&
+                int.TryParse(field.AsSpan("PoolUrl:".Length), out var urlIndex))
+                return CompareText(GetPoolValue(left, urlIndex, worker: false), GetPoolValue(right, urlIndex, worker: false));
+            if (field.StartsWith("PoolWorker:", StringComparison.Ordinal) &&
+                int.TryParse(field.AsSpan("PoolWorker:".Length), out var workerIndex))
+                return CompareText(GetPoolValue(left, workerIndex, worker: true), GetPoolValue(right, workerIndex, worker: true));
+            return 0;
+        }
+
+        private static string GetPoolValue(DeviceRow row, int index, bool worker)
+        {
+            if (index < 0 || index >= row.Snapshot.Pools.Count) return "";
+            var pool = row.Snapshot.Pools[index];
+            return worker ? pool.Worker : pool.Url;
+        }
+
+        private static int CompareText(string left, string right) =>
+            StringComparer.CurrentCultureIgnoreCase.Compare(left, right);
     }
 
     private void UpdateSortHeaders()

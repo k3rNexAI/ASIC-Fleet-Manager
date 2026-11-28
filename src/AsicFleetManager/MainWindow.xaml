@@ -113,16 +113,6 @@
         <DataGridTextColumn Header="Type" SortMemberPath="Model" Binding="{Binding Model, Mode=OneWay}" Width="*" />
         <DataGridTextColumn Header="Braiins OS" SortMemberPath="Firmware" Binding="{Binding Firmware, Mode=OneWay}" Width="95" />
         <DataGridTextColumn Header="Tuner" SortMemberPath="Tuner" Binding="{Binding Tuner, Mode=OneWay}" Width="85" />
-        <DataGridTextColumn Header="Pool URLs" SortMemberPath="PoolUrls" Binding="{Binding PoolUrls, Mode=OneWay}" Width="230">
-          <DataGridTextColumn.ElementStyle>
-            <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="ToolTip" Value="{Binding PoolUrls, Mode=OneWay}"/></Style>
-          </DataGridTextColumn.ElementStyle>
-        </DataGridTextColumn>
-        <DataGridTextColumn Header="Workers" SortMemberPath="PoolWorkers" Binding="{Binding PoolWorkers, Mode=OneWay}" Width="180">
-          <DataGridTextColumn.ElementStyle>
-            <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="ToolTip" Value="{Binding PoolWorkers, Mode=OneWay}"/></Style>
-          </DataGridTextColumn.ElementStyle>
-        </DataGridTextColumn>
         <DataGridTextColumn Header="Operation / Result" SortMemberPath="Operation" Binding="{Binding Operation, Mode=OneWay}" Width="180" />
       </DataGrid.Columns>
     </DataGrid>

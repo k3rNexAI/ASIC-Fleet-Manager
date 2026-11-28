@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using AsicFleetManager.Core.Domain;
 using AsicFleetManager.Core.Services;
 
@@ -26,6 +27,19 @@ Assert(lastIpv4.Count == 1 && lastIpv4[0].ToString() == "255.255.255.255", "Гр
 
 var worker = PoolWorkerNaming.Build("ExpAP.05x", IPAddress.Parse("10.1.10.34"));
 Assert(worker == "ExpAP.05x10x34", "К базовой части worker должны добавляться третий и четвёртый октеты ASIC в формате XxY без точки.");
+
+const string apiPoolArrayJson = """[{"name":"Main","uid":"group-1","strategy":{"quota":{"value":100}},"pools":[{"url":"stratum+tcp://pool.example:3333","user":"miner.10x34","enabled":true,"active":true}]}]""";
+using var poolArrayDocument = JsonDocument.Parse(apiPoolArrayJson);
+var parsedPoolGroups = BraiinsPoolGroupsParser.Parse(poolArrayDocument.RootElement);
+Assert(parsedPoolGroups.Count == 1 && parsedPoolGroups[0].Uid == "group-1" &&
+       parsedPoolGroups[0].Pools.Count == 1 && parsedPoolGroups[0].Pools[0].Url == "stratum+tcp://pool.example:3333" &&
+       parsedPoolGroups[0].Pools[0].Worker == "miner.10x34",
+    "Braiins GET /api/v1/pools/ top-level array must yield group, pool URL and user fields.");
+
+const string wrappedPoolJson = """{"pool_groups":[{"uid":"wrapped-1","pools":[{"url":"stratum+tcp://backup.example:3333","user":"backup-worker"}]}]}""";
+using var wrappedPoolDocument = JsonDocument.Parse(wrappedPoolJson);
+Assert(BraiinsPoolGroupsParser.Parse(wrappedPoolDocument.RootElement).Single().Pools.Single().Worker == "backup-worker",
+    "Pool group parser must continue supporting the pool_groups object wrapper.");
 
 try
 {
@@ -66,11 +80,11 @@ Assert(mainWindowXaml.Contains("Pool1Url", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("Group name", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("Header=\"Pool Group\"", StringComparison.Ordinal),
     "Редактор должен содержать три пула и не показывать ввод/столбец названия группы.");
-Assert(mainWindowXaml.Contains("Header=\"Pool URLs\"", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("Header=\"Workers\"", StringComparison.Ordinal) &&
-       apiClientSource.Contains("Pools = poolGroups.SelectMany(group => group.Pools)", StringComparison.Ordinal) &&
-       apiClientSource.Contains("FirstString(pool, \"user\")", StringComparison.Ordinal),
-    "Таблица должна содержать текущие URL и workers из REST read model.");
+Assert(mainWindowCodeBehind.Contains("CreatePoolColumn($\"Pool {poolNumber}\"", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("CreatePoolColumn($\"Worker {poolNumber}\"", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("Snapshot.Pools[{index}].Url", StringComparison.Ordinal) &&
+       apiClientSource.Contains("BraiinsPoolGroupsParser.Parse", StringComparison.Ordinal),
+    "Таблица должна строить отдельные Pool N/Worker N колонки из разобранных endpoint-ов.");
 Assert(mainWindowXaml.Contains("Sorting=\"DeviceGrid_OnSorting\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("ModifierKeys.Shift", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("new string('•', priority)", StringComparison.Ordinal),
@@ -78,6 +92,7 @@ Assert(mainWindowXaml.Contains("Sorting=\"DeviceGrid_OnSorting\"", StringCompari
 
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
 Console.WriteLine("PASS: per-miner worker suffix format (ExpAP.05x + 10.1.10.34 -> ExpAP.05x10x34).");
+Console.WriteLine("PASS: Braiins pool response parser (official top-level array and wrapped model).");
 Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay mode.");
 Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedicated button.");
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");

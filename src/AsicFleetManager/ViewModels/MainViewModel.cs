@@ -24,11 +24,6 @@ public sealed class DeviceRow : INotifyPropertyChanged
     public string Model => Snapshot.Model;
     public string Firmware => Snapshot.FirmwareVersion;
     public string Tuner => Snapshot.CurrentTuner == TunerType.Unknown ? "Неизвестно" : Snapshot.CurrentTuner.ToString();
-    public string PoolUrls => string.Join(Environment.NewLine, Snapshot.Pools
-        .Select((pool, index) => string.IsNullOrWhiteSpace(pool.Url) ? null : $"{index + 1}. {pool.Url}")
-        .Where(value => value is not null));
-    public string PoolWorkers => string.Join(Environment.NewLine, Snapshot.Pools
-        .Select((pool, index) => $"{index + 1}. {(string.IsNullOrWhiteSpace(pool.Worker) ? "—" : pool.Worker)}"));
     public string Status => Snapshot.Error is null ? Snapshot.Status : $"Ошибка: {Snapshot.Error}";
     public bool SupportsContinuous => Snapshot.SupportsContinuousTuner;
     public string Operation { get => _operation; set { _operation = value; OnPropertyChanged(); } }

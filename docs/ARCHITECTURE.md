@@ -14,10 +14,10 @@
 - Чтение возможностей: `GET /api/v1/configuration/constraints`; continuous tuner определяется через `tuner_constraints.tuner_types`.
 - Чтение конфигурации: `GET /api/v1/configuration/miner`; текущий тип — `tuner.tuner_type`.
 - Задать тип: `PUT /api/v1/performance/tuner-type` с JSON `{ "tuner_type": 2 }` для CONTINUOUS или `1` для NORMAL. Успешный ответ содержит выбранный tuner_type. `save_action` в REST схеме устарел и игнорируется.
-- Пулы: `GET /api/v1/pools/`, `POST /api/v1/pools/`, `PUT /api/v1/pools/batch`, `PUT /api/v1/pools/{uid}`. Эта версия приложения использует только чтение и update existing-group route `PUT /api/v1/pools/{uid}`.
+- Пулы: `GET /api/v1/pools/`, `POST /api/v1/pools/`, `PUT /api/v1/pools/batch`, `PUT /api/v1/pools/{uid}`. `GET /api/v1/pools/` возвращает top-level JSON array pool groups с `pools[].url` и `pools[].user`; parser поддерживает этот формат и обёрнутый `pool_groups` array. Эта версия приложения использует чтение и update existing-group route `PUT /api/v1/pools/{uid}`.
 - При обновлении группы REST body должен содержать `name`, `pools` и при наличии `load_balance_strategy`, но group UID задаётся только в URL. При создании UID не передают; создание пока намеренно не реализовано.
 - Список pool groups в batch PUT полностью заменяет существующие группы, поэтому для обычного назначения профиля он не используется.
-- Три строки редактора формируют до трёх endpoint-ов. В каждой записи `user` индивидуален для ASIC: к введённому worker prefix без дополнительной точки добавляются третий и четвёртый октеты адреса в формате `XxY`. Таблица инвентаря показывает URL и worker-и, полученные из всех pool groups; пароли API не возвращает.
+- Три строки редактора формируют до трёх endpoint-ов. В каждой записи `user` индивидуален для ASIC: к введённому worker prefix без дополнительной точки добавляются третий и четвёртый октеты адреса в формате `XxY`. Таблица инвентаря создаёт отдельные `Pool N` / `Worker N` колонки для всех найденных пулов из всех pool groups; пароли API не возвращает.
 
 ## Смысл Continuous Tuner в 26.11
 

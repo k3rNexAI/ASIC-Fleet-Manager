@@ -37,7 +37,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         var model = FirstString(root, "model") ?? FirstString(root, "hardware_model") ?? "Неизвестная модель";
         var supported = ReadTunerTypes(constraints?.RootElement);
         var current = ReadCurrentTuner(configuration?.RootElement);
-        var poolGroups = FindGroups(pools?.RootElement);
+        var poolGroups = BraiinsPoolGroupsParser.Parse(pools?.RootElement);
         var pool = poolGroups.FirstOrDefault();
 
         return new MinerSnapshot
@@ -99,7 +99,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
 
         var token = await LoginAsync(address, credentials, cancellationToken);
         using var groupsDocument = await GetJsonAsync(address, "/api/v1/pools/", token, cancellationToken);
-        var groups = FindGroups(groupsDocument.RootElement);
+        var groups = BraiinsPoolGroupsParser.Parse(groupsDocument.RootElement);
         if (groups.Count == 0)
             return new(address.ToString(), false, "На ASIC ещё нет группы пулов. Для безопасности создание новой группы здесь не выполняется.");
         if (groups.Count != 1)
@@ -131,7 +131,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             payload, token, cancellationToken);
         // Повторное чтение проверяет URL/worker, но API намеренно не возвращает пароль в read model.
         using var verify = await GetJsonAsync(address, "/api/v1/pools/", token, cancellationToken);
-        var current = FindGroups(verify.RootElement).FirstOrDefault(g => g.Uid == target.Uid);
+        var current = BraiinsPoolGroupsParser.Parse(verify.RootElement).FirstOrDefault(g => g.Uid == target.Uid);
         var expected = endpoints.Select(x => (x.Url, x.Worker)).ToArray();
         var actual = current?.Pools.Select(x => (x.Url, x.Worker)).ToArray() ?? [];
         var verified = expected.SequenceEqual(actual);
@@ -229,27 +229,4 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
                (major > 26 || (major == 26 && minor >= 11));
     }
 
-    private static List<PoolGroupSnapshot> FindGroups(JsonElement? root)
-    {
-        var result = new List<PoolGroupSnapshot>();
-        if (root is not { ValueKind: JsonValueKind.Object } json || !json.TryGetProperty("pool_groups", out var groups) || groups.ValueKind != JsonValueKind.Array)
-            return result;
-        foreach (var group in groups.EnumerateArray())
-        {
-            var uid = FirstString(group, "uid");
-            var name = FirstString(group, "name") ?? "Pool group";
-            JsonElement strategy = default;
-            if (group.TryGetProperty("load_balance_strategy", out var requestStrategy)) strategy = requestStrategy;
-            else if (group.TryGetProperty("strategy", out var readStrategy)) strategy = readStrategy;
-            var strategyNode = strategy.ValueKind == JsonValueKind.Object ? JsonNode.Parse(strategy.GetRawText()) : null;
-            var pools = new List<PoolStatus>();
-            if (group.TryGetProperty("pools", out var poolArray) && poolArray.ValueKind == JsonValueKind.Array)
-                foreach (var pool in poolArray.EnumerateArray())
-                    pools.Add(new(FirstString(pool, "url") ?? "", FirstString(pool, "user") ?? ""));
-            result.Add(new(uid, name, strategyNode, pools));
-        }
-        return result;
-    }
-
-    private sealed record PoolGroupSnapshot(string? Uid, string Name, JsonNode? LoadBalanceStrategy, IReadOnlyList<PoolStatus> Pools);
 }
