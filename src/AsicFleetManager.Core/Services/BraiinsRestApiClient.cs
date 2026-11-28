@@ -37,7 +37,8 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         var model = FirstString(root, "model") ?? FirstString(root, "hardware_model") ?? "Неизвестная модель";
         var supported = ReadTunerTypes(constraints?.RootElement);
         var current = ReadCurrentTuner(configuration?.RootElement);
-        var pool = FindFirstPoolGroup(pools?.RootElement);
+        var poolGroups = FindGroups(pools?.RootElement);
+        var pool = poolGroups.FirstOrDefault();
 
         return new MinerSnapshot
         {
@@ -50,7 +51,8 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             ApiMajor = ReadInt(root, "api_version", "major"),
             ApiMinor = ReadInt(root, "api_version", "minor"),
             PoolGroupUid = pool?.Uid,
-            PoolGroupName = pool?.Name
+            PoolGroupName = pool?.Name,
+            Pools = poolGroups.SelectMany(group => group.Pools).ToArray()
         };
     }
 
@@ -227,8 +229,6 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
                (major > 26 || (major == 26 && minor >= 11));
     }
 
-    private static PoolGroupSnapshot? FindFirstPoolGroup(JsonElement? root) => FindGroups(root).FirstOrDefault();
-
     private static List<PoolGroupSnapshot> FindGroups(JsonElement? root)
     {
         var result = new List<PoolGroupSnapshot>();
@@ -242,7 +242,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             if (group.TryGetProperty("load_balance_strategy", out var requestStrategy)) strategy = requestStrategy;
             else if (group.TryGetProperty("strategy", out var readStrategy)) strategy = readStrategy;
             var strategyNode = strategy.ValueKind == JsonValueKind.Object ? JsonNode.Parse(strategy.GetRawText()) : null;
-            var pools = new List<PoolSnapshot>();
+            var pools = new List<PoolStatus>();
             if (group.TryGetProperty("pools", out var poolArray) && poolArray.ValueKind == JsonValueKind.Array)
                 foreach (var pool in poolArray.EnumerateArray())
                     pools.Add(new(FirstString(pool, "url") ?? "", FirstString(pool, "user") ?? ""));
@@ -251,6 +251,5 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         return result;
     }
 
-    private sealed record PoolGroupSnapshot(string? Uid, string Name, JsonNode? LoadBalanceStrategy, IReadOnlyList<PoolSnapshot> Pools);
-    private sealed record PoolSnapshot(string Url, string Worker);
+    private sealed record PoolGroupSnapshot(string? Uid, string Name, JsonNode? LoadBalanceStrategy, IReadOnlyList<PoolStatus> Pools);
 }

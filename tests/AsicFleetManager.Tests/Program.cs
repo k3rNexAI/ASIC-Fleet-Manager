@@ -25,7 +25,7 @@ var lastIpv4 = IpAddressParser.ParseMany("255.255.255.255/32");
 Assert(lastIpv4.Count == 1 && lastIpv4[0].ToString() == "255.255.255.255", "Граничный IPv4 /32 должен завершаться без переполнения.");
 
 var worker = PoolWorkerNaming.Build("ExpAP.05x", IPAddress.Parse("10.1.10.34"));
-Assert(worker == "ExpAP.05x.10x34", "К базовой части worker должны добавляться третий и четвёртый октеты ASIC в формате .XxY.");
+Assert(worker == "ExpAP.05x10x34", "К базовой части worker должны добавляться третий и четвёртый октеты ASIC в формате XxY без точки.");
 
 try
 {
@@ -39,6 +39,8 @@ catch (FormatException)
 
 var repositoryRoot = FindRepositoryRoot();
 var mainWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml"));
+var mainWindowCodeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml.cs"));
+var apiClientSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager.Core", "Services", "BraiinsRestApiClient.cs"));
 var settingsWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SettingsWindow.xaml"));
 Assert(mainWindowXaml.Contains("Value=\"{Binding ProgressPercent, Mode=OneWay}\"", StringComparison.Ordinal),
     "ProgressBar должен читать ProgressPercent в режиме OneWay.");
@@ -64,12 +66,22 @@ Assert(mainWindowXaml.Contains("Pool1Url", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("Group name", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("Header=\"Pool Group\"", StringComparison.Ordinal),
     "Редактор должен содержать три пула и не показывать ввод/столбец названия группы.");
+Assert(mainWindowXaml.Contains("Header=\"Pool URLs\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Header=\"Workers\"", StringComparison.Ordinal) &&
+       apiClientSource.Contains("Pools = poolGroups.SelectMany(group => group.Pools)", StringComparison.Ordinal) &&
+       apiClientSource.Contains("FirstString(pool, \"user\")", StringComparison.Ordinal),
+    "Таблица должна содержать текущие URL и workers из REST read model.");
+Assert(mainWindowXaml.Contains("Sorting=\"DeviceGrid_OnSorting\"", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("ModifierKeys.Shift", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("new string('•', priority)", StringComparison.Ordinal),
+    "Shift+клик должен поддерживать multi-sort и показывать приоритет через стрелки/точки в заголовках.");
 
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
-Console.WriteLine("PASS: per-miner worker suffix format (example 10.1.10.34 -> .10x34).");
+Console.WriteLine("PASS: per-miner worker suffix format (ExpAP.05x + 10.1.10.34 -> ExpAP.05x10x34).");
 Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay mode.");
 Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedicated button.");
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
+Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 
 static string FindRepositoryRoot()
 {

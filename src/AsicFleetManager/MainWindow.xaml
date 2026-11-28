@@ -81,7 +81,7 @@
           <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding Pool3WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" ToolTip="Базовая часть worker; IP-суффикс добавляется отдельно для каждого ASIC" Margin="2" />
           <PasswordBox x:Name="Pool3PasswordBox" Grid.Row="3" Grid.Column="3" ToolTip="Пароль пула 3" PasswordChanged="Pool3PasswordBox_OnPasswordChanged" Margin="2" />
 
-          <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="К каждому worker добавляется .XxY из последних октетов IP (например, 10.1.10.34 → .10x34). Пароли не сохраняются." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="3,3,3,0" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="К каждому worker без точки добавляются последние октеты IP: ExpAP.05x + 10.1.10.34 → ExpAP.05x10x34. Пароли не сохраняются." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="3,3,3,0" VerticalAlignment="Center" />
           <Button Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Content="Config Selected" Command="{Binding ApplyPoolsCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" HorizontalAlignment="Right" Margin="2,3,2,0" />
         </Grid>
       </GroupBox>
@@ -106,14 +106,24 @@
     <!-- Wide, sortable miner table, matching the BTC Tools main-window hierarchy. -->
     <DataGrid x:Name="DeviceGrid" Grid.Row="3" ItemsSource="{Binding DeviceView, Mode=OneWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
               HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Extended"
-              SelectionChanged="DeviceGrid_OnSelectionChanged" MouseDoubleClick="DeviceGrid_OnMouseDoubleClick" CanUserSortColumns="True" Background="White" Foreground="{StaticResource TextBrush}">
+              SelectionChanged="DeviceGrid_OnSelectionChanged" MouseDoubleClick="DeviceGrid_OnMouseDoubleClick" Sorting="DeviceGrid_OnSorting" CanUserSortColumns="True" Background="White" Foreground="{StaticResource TextBrush}">
       <DataGrid.Columns>
-        <DataGridTextColumn Header="IP" Binding="{Binding Ip, Mode=OneWay}" Width="135" />
-        <DataGridTextColumn Header="Status" Binding="{Binding Status, Mode=OneWay}" Width="170" />
-        <DataGridTextColumn Header="Type" Binding="{Binding Model, Mode=OneWay}" Width="*" />
-        <DataGridTextColumn Header="Braiins OS" Binding="{Binding Firmware, Mode=OneWay}" Width="110" />
-        <DataGridTextColumn Header="Tuner" Binding="{Binding Tuner, Mode=OneWay}" Width="110" />
-        <DataGridTextColumn Header="Operation / Result" Binding="{Binding Operation, Mode=OneWay}" Width="220" />
+        <DataGridTextColumn Header="IP" SortMemberPath="IpSortKey" Binding="{Binding Ip, Mode=OneWay}" Width="115" />
+        <DataGridTextColumn Header="Status" SortMemberPath="Status" Binding="{Binding Status, Mode=OneWay}" Width="145" />
+        <DataGridTextColumn Header="Type" SortMemberPath="Model" Binding="{Binding Model, Mode=OneWay}" Width="*" />
+        <DataGridTextColumn Header="Braiins OS" SortMemberPath="Firmware" Binding="{Binding Firmware, Mode=OneWay}" Width="95" />
+        <DataGridTextColumn Header="Tuner" SortMemberPath="Tuner" Binding="{Binding Tuner, Mode=OneWay}" Width="85" />
+        <DataGridTextColumn Header="Pool URLs" SortMemberPath="PoolUrls" Binding="{Binding PoolUrls, Mode=OneWay}" Width="230">
+          <DataGridTextColumn.ElementStyle>
+            <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="ToolTip" Value="{Binding PoolUrls, Mode=OneWay}"/></Style>
+          </DataGridTextColumn.ElementStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn Header="Workers" SortMemberPath="PoolWorkers" Binding="{Binding PoolWorkers, Mode=OneWay}" Width="180">
+          <DataGridTextColumn.ElementStyle>
+            <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="ToolTip" Value="{Binding PoolWorkers, Mode=OneWay}"/></Style>
+          </DataGridTextColumn.ElementStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn Header="Operation / Result" SortMemberPath="Operation" Binding="{Binding Operation, Mode=OneWay}" Width="180" />
       </DataGrid.Columns>
     </DataGrid>
 

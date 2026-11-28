@@ -28,6 +28,7 @@ public sealed record MinerSnapshot
     public int ApiMinor { get; init; }
     public string? PoolGroupUid { get; init; }
     public string? PoolGroupName { get; init; }
+    public IReadOnlyList<PoolStatus> Pools { get; init; } = [];
 
     public bool SupportsContinuousTuner =>
         SupportedTuners.Contains(TunerType.Continuous) && IsAtLeast2611(FirmwareVersion);
@@ -41,6 +42,9 @@ public sealed record MinerSnapshot
                (major > 26 || (major == 26 && minor >= 11));
     }
 }
+
+/// <summary>Непривилегированное представление пула из status read model; пароль API не возвращает.</summary>
+public sealed record PoolStatus(string Url, string Worker);
 
 /// <summary>Пул с пользовательским ярлыком роли; роль — настройка приложения, не поле Public API.</summary>
 public sealed record PoolEndpoint(string Label, string Url, string Worker, string Password);

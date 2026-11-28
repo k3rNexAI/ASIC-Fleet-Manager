@@ -7,8 +7,8 @@ namespace AsicFleetManager.Core.Domain;
 public static class PoolWorkerNaming
 {
     /// <summary>
-    /// Добавляет к базовой части последние два октета IPv4 в формате .XxY.
-    /// Например: ExpAP.05x + 10.1.10.34 = ExpAP.05x.10x34.
+    /// Добавляет к базовой части последние два октета IPv4 в формате XxY без разделителя-точки.
+    /// Например: ExpAP.05x + 10.1.10.34 = ExpAP.05x10x34.
     /// </summary>
     public static string Build(string workerPrefix, IPAddress minerAddress)
     {
@@ -21,6 +21,6 @@ public static class PoolWorkerNaming
             throw new ArgumentException("Базовая часть worker не может быть пустой.", nameof(workerPrefix));
 
         var octets = minerAddress.GetAddressBytes();
-        return $"{prefix}.{octets[2]}x{octets[3]}";
+        return $"{prefix}{octets[2]}x{octets[3]}";
     }
 }
