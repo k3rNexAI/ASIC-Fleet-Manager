@@ -1,0 +1,54 @@
+using System.Net;
+
+namespace AsicFleetManager.Core.Domain;
+
+/// <summary>Версия режима тюнера, документированная Public REST API.</summary>
+public enum TunerType
+{
+    Unknown = 0,
+    Normal = 1,
+    Continuous = 2
+}
+
+/// <summary>Секреты передаются только сервисному слою и никогда не форматируются в журнал.</summary>
+public sealed record MinerCredentials(string Username, string Password);
+
+/// <summary>Снимок устройства, построенный по данным Braiins REST API.</summary>
+public sealed record MinerSnapshot
+{
+    public required IPAddress Address { get; init; }
+    public string Host => Address.ToString();
+    public string Model { get; init; } = "Неизвестная модель";
+    public string FirmwareVersion { get; init; } = "—";
+    public string Status { get; init; } = "Не проверен";
+    public string? Error { get; init; }
+    public TunerType CurrentTuner { get; init; } = TunerType.Unknown;
+    public IReadOnlyList<TunerType> SupportedTuners { get; init; } = [];
+    public int ApiMajor { get; init; }
+    public int ApiMinor { get; init; }
+    public string? PoolGroupUid { get; init; }
+    public string? PoolGroupName { get; init; }
+
+    public bool SupportsContinuousTuner =>
+        SupportedTuners.Contains(TunerType.Continuous) && IsAtLeast2611(FirmwareVersion);
+
+    private static bool IsAtLeast2611(string version)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(version, @"(?<!\d)(\d+)\.(\d+)");
+        if (!match.Success) return false;
+        return int.TryParse(match.Groups[1].Value, out var major) &&
+               int.TryParse(match.Groups[2].Value, out var minor) &&
+               (major > 26 || (major == 26 && minor >= 11));
+    }
+}
+
+/// <summary>Пул с пользовательским ярлыком роли; роль — настройка приложения, не поле Public API.</summary>
+public sealed record PoolEndpoint(string Label, string Url, string Worker, string Password);
+
+/// <summary>
+/// Профиль с основным и резервными пулами. При отправке API порядок сохраняется как список.
+/// Braiins API не документирует явное поле priority/primary/backup, поэтому UI предупреждает об этом.
+/// </summary>
+public sealed record PoolProfile(string Name, PoolEndpoint Primary, IReadOnlyList<PoolEndpoint> Backups);
+
+public sealed record DeviceOperationResult(string Host, bool Success, string Message, bool Verified = false);

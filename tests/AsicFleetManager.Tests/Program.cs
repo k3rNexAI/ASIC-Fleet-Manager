@@ -1,0 +1,30 @@
+using AsicFleetManager.Core.Services;
+
+static void Assert(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+var range = IpAddressParser.ParseMany("10.0.0.1-10.0.0.3");
+Assert(range.Count == 3, "Включительный диапазон должен содержать три IP.");
+Assert(range[0].ToString() == "10.0.0.1" && range[2].ToString() == "10.0.0.3", "Порядок диапазона должен быть числовым.");
+
+var cidr = IpAddressParser.ParseMany("192.168.1.0/30");
+Assert(cidr.Select(ip => ip.ToString()).SequenceEqual(new[] { "192.168.1.0", "192.168.1.1", "192.168.1.2", "192.168.1.3" }), "CIDR /30 должен включать адреса сети и broadcast.");
+
+var unique = IpAddressParser.ParseMany("10.0.0.1,10.0.0.1;10.0.0.2");
+Assert(unique.Count == 2, "Дубли должны удаляться.");
+var lastIpv4 = IpAddressParser.ParseMany("255.255.255.255/32");
+Assert(lastIpv4.Count == 1 && lastIpv4[0].ToString() == "255.255.255.255", "Граничный IPv4 /32 должен завершаться без переполнения.");
+
+try
+{
+    IpAddressParser.ParseMany("0.0.0.0/0", maximum: 16);
+    throw new InvalidOperationException("Сеть выше лимита должна быть отвергнута.");
+}
+catch (FormatException)
+{
+    // Ожидаемая защита от случайного запуска по всему IPv4 пространству.
+}
+
+Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");

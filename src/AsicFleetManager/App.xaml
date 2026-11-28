@@ -1,0 +1,37 @@
+<Application x:Class="AsicFleetManager.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+  <Application.Resources>
+    <SolidColorBrush x:Key="CanvasBrush" Color="#0C1117" />
+    <SolidColorBrush x:Key="PanelBrush" Color="#141B24" />
+    <SolidColorBrush x:Key="BorderBrush" Color="#283341" />
+    <SolidColorBrush x:Key="TextBrush" Color="#E6EDF3" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#8D9AAA" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#47D7E8" />
+    <SolidColorBrush x:Key="AmberBrush" Color="#FFB84D" />
+    <Style TargetType="Window">
+      <Setter Property="Background" Value="{StaticResource CanvasBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="FontFamily" Value="Segoe UI" />
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Background" Value="#0F151D" /><Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" /><Setter Property="Padding" Value="9" />
+      <Setter Property="CaretBrush" Value="White" />
+    </Style>
+    <Style TargetType="PasswordBox">
+      <Setter Property="Background" Value="#0F151D" /><Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" /><Setter Property="Padding" Value="9" />
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Background" Value="#0F151D" /><Setter Property="Foreground" Value="#10151C" />
+      <Setter Property="Padding" Value="7" />
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="#1D2935" /><Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" /><Setter Property="Padding" Value="13,9" />
+      <Setter Property="Cursor" Value="Hand" /><Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+  </Application.Resources>
+</Application>

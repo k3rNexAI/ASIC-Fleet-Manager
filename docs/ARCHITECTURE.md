@@ -1,0 +1,45 @@
+# Архитектура и Braiins API
+
+## Слои приложения
+
+- **Domain** (`AsicFleetManager.Core/Domain`) описывает snapshot майнера, tuner enum, credentials и пользовательский pool profile. У доменных типов нет зависимости от WPF.
+- **Services** содержит `IMinerApiClient`, Braiins REST адаптер и парсер IP/CIDR. Здесь расположены сетевые вызовы, JSON контракт, capability checks и read-back verification.
+- **ViewModels** координирует обнаружение, selection и пакетную очередь. Для массовых действий сперва строится preview, после отдельного согласия выполняются per-device операции с ограниченным параллелизмом.
+- **Views** (WPF/XAML) отображают состояние. Код-behind ограничен стартовой настройкой confirmation dialog и передачей значений из `PasswordBox` в память ViewModel.
+
+## Проверенные публичные REST операции
+
+- Login: `POST /api/v1/auth/login` с username/password; ответ содержит token.
+- Чтение майнера: `GET /api/v1/miner/details`.
+- Чтение возможностей: `GET /api/v1/configuration/constraints`; continuous tuner определяется через `tuner_constraints.tuner_types`.
+- Чтение конфигурации: `GET /api/v1/configuration/miner`; текущий тип — `tuner.tuner_type`.
+- Задать тип: `PUT /api/v1/performance/tuner-type` с JSON `{ "tuner_type": 2 }` для CONTINUOUS или `1` для NORMAL. Успешный ответ содержит выбранный tuner_type. `save_action` в REST схеме устарел и игнорируется.
+- Пулы: `GET /api/v1/pools/`, `POST /api/v1/pools/`, `PUT /api/v1/pools/batch`, `PUT /api/v1/pools/{uid}`. Эта версия приложения использует только чтение и update existing-group route `PUT /api/v1/pools/{uid}`.
+- При обновлении группы REST body должен содержать `name`, `pools` и при наличии `load_balance_strategy`, но group UID задаётся только в URL. При создании UID не передают; создание пока намеренно не реализовано.
+- Список pool groups в batch PUT полностью заменяет существующие группы, поэтому для обычного назначения профиля он не используется.
+
+## Смысл Continuous Tuner в 26.11
+
+BOS 26.11 Public API добавляет выбор tuner type. Клиент не делает предположений о поддержке модели: считывает tuner constraints; значение Continuous принимается только при наличии в списке поддерживаемых режимов и firmware 26.11+. Запрос после ответа перечитывает текущую конфигурацию. При включении Continuous Tuner firmware отключает ступени DPS. Поведение прямого REST-вызова относительно перезапуска нужно сверить на тестовом ASIC; поведение интерфейса Braiins Toolbox не переносится автоматически на REST API.
+
+## Защита побочных эффектов
+
+- Каждая массовая операция начинает с отдельного Yes/No диалога; отказ по умолчанию.
+- Pool profile меняет существующую группу только когда на устройстве найдена ровно одна группа. При отсутствии или множестве групп запись отклоняется до появления UI для явного выбора. Существующая стратегия группы сохраняется.
+- API read model не возвращает pool password; заполненные пароли отправляются как новые значения. Если поле пустое, в запрос уходит пустой пароль. Проверьте это значение в preview и не применяйте профиль с неуказанными секретами, если пул требует пароль.
+- Ответ успешной записи не считается конечным доказательством: tuner state и pool URL/worker перечитываются.
+- Таймаут/сетевая ошибка означает неопределённый результат операции, не автоматический retry.
+- В `HttpRequestException` не добавляются request body, пароль или token.
+
+## Границы прототипа
+
+Пока реализованы Braiins REST, ручной ввод IP-целей, один tuner mode change, обновление одной существующей pool group, per-device результат, и один WPF main screen. Нет gRPC, legacy CGMiner transport, firmware flashing, stock firmware/других брендов, профилей сохранения, rollback, параллельной отмены очереди, installer/signing, централизованного облачного доступа, и формально подтверждённого primary/backup failover. Добавлять их поэтапно после испытаний на реальном оборудовании.
+
+## Официальные источники
+
+- Braiins OS 26.11 release notes: https://academy.braiins.com/braiins-os/whats-new
+- Continuous Tuner и взаимодействие с DPS: https://academy.braiins.com/braiins-os/continuous-tuning
+- Braiins Public REST OpenAPI: https://developer.braiins-os.com/latest/openapi.html
+- Официальные protobuf pool contract: https://github.com/braiins/bos-plus-api/blob/main/proto/bos/v1/pool.proto
+- Официальные protobuf tuner/performance contract: https://github.com/braiins/bos-plus-api/blob/main/proto/bos/v1/performance.proto
+- Версии Public API ↔ Braiins OS: https://github.com/braiins/bos-plus-api

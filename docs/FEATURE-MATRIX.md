@@ -1,0 +1,22 @@
+# Матрица возможностей
+
+| Возможность | ASIC Fleet Manager сейчас | Следующие этапы |
+|---|---|---|
+| Windows 10/11 desktop | WPF на .NET 10 | EXE publish, подпись/installer |
+| Braiins REST scan | IP/CIDR/range, модели/версии, constraints/config pools | подробные board metrics/errors, фильтры/экспорт |
+| Массовый tuner | Continuous/Normal, capability gate, preview и verification | профили targets/DPS; только после API contract tests |
+| Пулы | primary+backup editor, применяет список к одной существующей группе выбранных ASIC | сохранённые profile presets и проверенная семантика failover |
+| Очередь | ограниченные worker-ы, результаты на каждый ASIC | отмена, retry после повторного чтения, импорт списка targets |
+| Безопасность | пароль в `PasswordBox`, секреты не сохраняются/не логируются | Windows Credential Manager, отдельный секретный профиль |
+| Инвентаризация | базовая таблица адрес/модель/версия/тюнер/группа | расширенная диагностика, хэшрейт, платы, логи |
+| Braiins Toolbox parity | ограниченная часть: discovery, tuner, pools | firmware, miner actions, cooling, advanced settings, logs, CLI |
+| BTC Tools parity | конфиг основных/резервных endpoint-ов в LAN | IP range groups, имена worker-шаблонов, CSV import/export |
+| Другие производители/stock firmware | не включены | отдельные transport adapters и безопасные capability checks |
+
+## Решения для следующего релиза
+
+1. Проверить изменение tuner type и restart/apply semantics на тестовом майнере с BOS 26.11 и ещё одной моделью.
+2. Проверить, как Braiins OS интерпретирует порядок pools внутри группы, включая фактическое переключение после отказа primary endpoint. Пока что «backup» — ярлык/порядок отправки, не гарантия failover.
+3. Добавить автоматизированные контрактные тесты на fake API: login, unsupported Continuous, timeout после записи, сохранение стратегии, response omitting password.
+4. Реализовать сохранение профилей без паролей либо шифрованное хранение с Windows Credential Manager.
+5. После успешных Windows 10/11 device tests — сделать publish x64/ARM64 single-file, затем рассмотреть installer и цифровую подпись.

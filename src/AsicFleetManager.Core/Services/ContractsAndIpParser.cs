@@ -1,0 +1,84 @@
+using System.Net;
+using System.Net.Sockets;
+using AsicFleetManager.Core.Domain;
+
+namespace AsicFleetManager.Core.Services;
+
+public interface IMinerApiClient
+{
+    Task<MinerSnapshot> ProbeAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken);
+    Task<DeviceOperationResult> SetTunerAsync(IPAddress address, MinerCredentials credentials, TunerType tunerType, CancellationToken cancellationToken);
+    Task<DeviceOperationResult> ApplyPoolProfileAsync(IPAddress address, MinerCredentials credentials, PoolProfile profile, CancellationToken cancellationToken);
+}
+
+/// <summary>Разбирает одиночные IPv4, включительные диапазоны и CIDR с жёстким лимитом устройств.</summary>
+public static class IpAddressParser
+{
+    public static IReadOnlyList<IPAddress> ParseMany(string input, int maximum = 4096)
+    {
+        var result = new SortedSet<uint>();
+        foreach (var raw in input.Split(new[] { '\n', '\r', ',', ';', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var token = raw.Trim();
+            if (token.Contains('/')) AddCidr(token, result, maximum);
+            else if (token.Contains('-')) AddRange(token, result, maximum);
+            else AddSingle(token, result);
+
+            if (result.Count > maximum)
+                throw new FormatException($"Введено больше {maximum} IP-адресов.");
+        }
+
+        if (result.Count == 0) throw new FormatException("Введите хотя бы один IPv4-адрес или диапазон.");
+        return result.Select(FromUInt32).ToArray();
+    }
+
+    private static void AddSingle(string text, ISet<uint> values)
+    {
+        if (!IPAddress.TryParse(text, out var address) || address.AddressFamily != AddressFamily.InterNetwork)
+            throw new FormatException($"Некорректный IPv4-адрес: {text}");
+        values.Add(ToUInt32(address));
+    }
+
+    private static void AddRange(string text, ISet<uint> values, int maximum)
+    {
+        var pair = text.Split('-', 2, StringSplitOptions.TrimEntries);
+        if (pair.Length != 2) throw new FormatException($"Некорректный диапазон: {text}");
+        AddSingle(pair[0], values);
+        AddSingle(pair[1], values);
+        var start = ToUInt32(IPAddress.Parse(pair[0]));
+        var end = ToUInt32(IPAddress.Parse(pair[1]));
+        if (end < start || (ulong)end - start + 1 > (ulong)maximum)
+            throw new FormatException($"Диапазон {text} пуст или превышает лимит {maximum} адресов.");
+        for (var current = start; ; current++)
+        {
+            values.Add(current);
+            if (current == end) break; // Без проверки здесь uint переполнился бы после 255.255.255.255.
+        }
+    }
+
+    private static void AddCidr(string text, ISet<uint> values, int maximum)
+    {
+        var pair = text.Split('/', 2, StringSplitOptions.TrimEntries);
+        if (pair.Length != 2 || !IPAddress.TryParse(pair[0], out var address) || address.AddressFamily != AddressFamily.InterNetwork ||
+            !int.TryParse(pair[1], out var prefix) || prefix is < 0 or > 32)
+            throw new FormatException($"Некорректная сеть CIDR: {text}");
+
+        var mask = prefix == 0 ? 0u : uint.MaxValue << (32 - prefix);
+        var first = ToUInt32(address) & mask;
+        var last = first | ~mask;
+        // Сетевой и broadcast адреса также остаются в списке: часть закрытых сетей использует /31 или /32.
+        if ((ulong)last - first + 1 > (ulong)maximum)
+            throw new FormatException($"Сеть {text} превышает лимит {maximum} адресов.");
+        for (var current = first; ; current++)
+        {
+            values.Add(current);
+            if (current == last) break;
+        }
+    }
+
+    private static uint ToUInt32(IPAddress address) =>
+        BitConverter.ToUInt32(address.GetAddressBytes().Reverse().ToArray());
+
+    private static IPAddress FromUInt32(uint value) =>
+        new(BitConverter.GetBytes(value).Reverse().ToArray());
+}

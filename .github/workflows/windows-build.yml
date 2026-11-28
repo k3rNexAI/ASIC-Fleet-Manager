@@ -1,0 +1,41 @@
+name: Windows x64 build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test WPF application
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build solution
+        run: dotnet build ASICFleetManager.sln --configuration Release
+
+      - name: Run parser tests
+        run: dotnet run --project tests/AsicFleetManager.Tests/AsicFleetManager.Tests.csproj --configuration Release --no-build
+
+      - name: Publish single-file Windows x64 executable
+        run: dotnet publish src/AsicFleetManager/AsicFleetManager.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true --output artifacts/win-x64
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASICFleetManager-win-x64
+          path: artifacts/win-x64/AsicFleetManager.exe
+          if-no-files-found: error
+          retention-days: 30
