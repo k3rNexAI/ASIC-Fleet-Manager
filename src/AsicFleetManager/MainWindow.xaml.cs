@@ -109,6 +109,7 @@ public partial class MainWindow : Window
 
     private void ApplyTableSettings()
     {
+        DeviceGrid.FontSize = _viewModel.TableSettings.FontSize;
         ApplyColumnVisibility();
     }
 
@@ -127,8 +128,8 @@ public partial class MainWindow : Window
                 nameof(DeviceRow.RealtimeHashrateThs) => _viewModel.TableSettings.ShowRealtimeHashrate,
                 nameof(DeviceRow.ElapsedSeconds) => _viewModel.TableSettings.ShowElapsed,
                 nameof(DeviceRow.Operation) => _viewModel.TableSettings.ShowOperation,
-                _ when column.SortMemberPath?.StartsWith("PoolUrl:", StringComparison.Ordinal) == true ||
-                       column.SortMemberPath?.StartsWith("PoolWorker:", StringComparison.Ordinal) == true => _viewModel.TableSettings.ShowPools,
+                _ when column.SortMemberPath?.StartsWith("PoolUrl:", StringComparison.Ordinal) == true => _viewModel.TableSettings.ShowPoolUrls,
+                _ when column.SortMemberPath?.StartsWith("PoolWorker:", StringComparison.Ordinal) == true => _viewModel.TableSettings.ShowPoolWorkers,
                 _ => true
             };
             column.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -314,6 +315,12 @@ public partial class MainWindow : Window
     {
         var settings = new SettingsWindow(_viewModel) { Owner = this };
         settings.ShowDialog();
+    }
+
+    private void RangeGrid_OnRequestBringIntoView(object sender, RequestBringIntoViewEventArgs e)
+    {
+        if (e.TargetObject is DataGridRow && !RangeGrid.IsKeyboardFocusWithin)
+            e.Handled = true;
     }
 
 }

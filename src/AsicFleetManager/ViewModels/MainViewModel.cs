@@ -162,6 +162,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public const int MaximumScanConcurrency = 512;
     public IReadOnlyList<int> ProbeTimeoutChoices { get; } = [3, 5, 7, 10, 15];
     public IReadOnlyList<int> HashrateDecimalsChoices { get; } = [0, 1, 2, 3];
+    public IReadOnlyList<int> TableFontSizeChoices { get; } = [8, 9, 10, 11, 12, 14, 16, 18, 20];
     public IReadOnlyList<string> ElapsedFormatChoices { get; } = ["Days", "Hours"];
     public Func<string, bool>? ConfirmBatch { get; set; }
     public event PropertyChangedEventHandler? PropertyChanged;

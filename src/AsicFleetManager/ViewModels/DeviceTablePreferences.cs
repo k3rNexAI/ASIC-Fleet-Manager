@@ -14,9 +14,11 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
     private bool _showHashrate = true;
     private bool _showRealtimeHashrate = true;
     private bool _showElapsed = true;
-    private bool _showPools = true;
+    private bool _showPoolUrls = true;
+    private bool _showPoolWorkers = true;
     private bool _showOperation = true;
     private int _hashrateDecimals = 1;
+    private int _fontSize = 12;
     private string _elapsedFormat = "Days";
     private Dictionary<string, int> _columnDisplayOrder = new(StringComparer.Ordinal);
 
@@ -28,9 +30,11 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
     public bool ShowHashrate { get => _showHashrate; set => Set(ref _showHashrate, value); }
     public bool ShowRealtimeHashrate { get => _showRealtimeHashrate; set => Set(ref _showRealtimeHashrate, value); }
     public bool ShowElapsed { get => _showElapsed; set => Set(ref _showElapsed, value); }
-    public bool ShowPools { get => _showPools; set => Set(ref _showPools, value); }
+    public bool ShowPoolUrls { get => _showPoolUrls; set => Set(ref _showPoolUrls, value); }
+    public bool ShowPoolWorkers { get => _showPoolWorkers; set => Set(ref _showPoolWorkers, value); }
     public bool ShowOperation { get => _showOperation; set => Set(ref _showOperation, value); }
     public int HashrateDecimals { get => _hashrateDecimals; set => Set(ref _hashrateDecimals, Math.Clamp(value, 0, 3)); }
+    public int FontSize { get => _fontSize; set => Set(ref _fontSize, Math.Clamp(value, 8, 20)); }
     public string ElapsedFormat { get => _elapsedFormat; set => Set(ref _elapsedFormat, value is "Days" or "Hours" ? value : "Days"); }
 
     /// <summary>Последовательность колонок по стабильному ключу, сохраняемая при закрытии окна.</summary>

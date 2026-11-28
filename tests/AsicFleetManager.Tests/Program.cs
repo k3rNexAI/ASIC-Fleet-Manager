@@ -157,9 +157,16 @@ Assert(mainWindowXaml.Contains("TextWrapping=\"NoWrap\"", StringComparison.Ordin
     "Строки данных не должны переноситься; если таблица шире окна, должна появляться горизонтальная прокрутка.");
 Assert(settingsWindowXaml.Contains("Header=\"Таблица устройств\"", StringComparison.Ordinal) &&
        preferencesSource.Contains("HashrateDecimals", StringComparison.Ordinal) &&
+       preferencesSource.Contains("FontSize", StringComparison.Ordinal) &&
+       preferencesSource.Contains("ShowPoolUrls", StringComparison.Ordinal) &&
+       preferencesSource.Contains("ShowPoolWorkers", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableFontSizeChoices", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableSettings.ShowPoolUrls", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableSettings.ShowPoolWorkers", StringComparison.Ordinal) &&
        preferencesSource.Contains("ElapsedFormat", StringComparison.Ordinal) &&
-       tablePreferencesStore.Contains("device-table.json", StringComparison.Ordinal),
-    "Настройки видимости/формата таблицы должны храниться отдельно от учётных данных.");
+       tablePreferencesStore.Contains("device-table.json", StringComparison.Ordinal) &&
+       tablePreferencesStore.Contains("legacyShowPools", StringComparison.Ordinal),
+    "Настройки шрифта, раздельной видимости пулов/worker-ов и формата таблицы должны сохраняться; старый ShowPools мигрируется.");
 Assert(applicationPreferencesStore.Contains("application-settings.json", StringComparison.Ordinal) &&
        applicationPreferencesStore.Contains("ScanRanges", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("MonitoringEnabled", StringComparison.Ordinal) &&
@@ -189,6 +196,18 @@ Assert(mainWindowXaml.Contains("Pool1Password, UpdateSourceTrigger=PropertyChang
        !mainWindowXaml.Contains("Text=\"ASIC Fleet Manager\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("VerticalContentAlignment=\"Center\" HorizontalContentAlignment=\"Center\"", StringComparison.Ordinal),
     "Пароли пулов должны быть видимы, название пула и брендинг в футере удалены, а верхние кнопки выровнены.");
+Assert(mainWindowXaml.Contains("VirtualizingPanel.ScrollUnit=\"Pixel\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("RequestBringIntoView=\"RangeGrid_OnRequestBringIntoView\"", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("!RangeGrid.IsKeyboardFocusWithin", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("<RowDefinition Height=\"*\" MinHeight=\"190\" />", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("<RowDefinition Height=\"2*\" MinHeight=\"240\" />", StringComparison.Ordinal),
+    "Диапазоны должны использовать пиксельную прокрутку, увеличенную star-высоту и подавление мышиного автопрыжка без нарушения клавиатурной навигации.");
+Assert(batchConfirmationXaml.Contains("Content=\"Отмена\"", StringComparison.Ordinal) &&
+       batchConfirmationXaml.Contains("Content=\"Продолжить\" Height=\"30\"", StringComparison.Ordinal) &&
+       batchConfirmationXaml.Contains("Content=\"Отмена\" IsCancel=\"True\" IsDefault=\"True\" Height=\"30\"", StringComparison.Ordinal) &&
+       !batchConfirmationXaml.Contains("Width=\"95\"", StringComparison.Ordinal) &&
+       !batchConfirmationXaml.Contains("Width=\"105\"", StringComparison.Ordinal),
+    "Кнопки диалога должны быть одинаковой высоты, а ширина — определяться текстом и отступами.");
 
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
 Console.WriteLine("PASS: per-miner worker suffix format (ExpAP.05x + 10.1.10.34 -> ExpAP.05x10x34).");
@@ -202,6 +221,7 @@ Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
 Console.WriteLine("PASS: live hashrate trend colors, bounded preview, manual concurrency, compact ranges, and removed auto-import.");
+Console.WriteLine("PASS: pixel-scrolling range list, independent pool/worker visibility, configurable table font, and equal-height content-sized confirmation buttons.");
 
 static string FindRepositoryRoot()
 {

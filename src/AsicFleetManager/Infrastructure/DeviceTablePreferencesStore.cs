@@ -19,8 +19,24 @@ public static class DeviceTablePreferencesStore
         try
         {
             if (!File.Exists(SettingsPath)) return new DeviceTablePreferences();
-            return JsonSerializer.Deserialize<DeviceTablePreferences>(File.ReadAllText(SettingsPath), JsonOptions)
-                   ?? new DeviceTablePreferences();
+            var json = File.ReadAllText(SettingsPath);
+            var preferences = JsonSerializer.Deserialize<DeviceTablePreferences>(json, JsonOptions)
+                              ?? new DeviceTablePreferences();
+
+            // Older releases stored one ShowPools flag for both dynamic pool columns.
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object &&
+                root.TryGetProperty("showPools", out var legacyShowPools) &&
+                (legacyShowPools.ValueKind is JsonValueKind.True or JsonValueKind.False) &&
+                !root.TryGetProperty("showPoolUrls", out _) &&
+                !root.TryGetProperty("showPoolWorkers", out _))
+            {
+                preferences.ShowPoolUrls = legacyShowPools.GetBoolean();
+                preferences.ShowPoolWorkers = legacyShowPools.GetBoolean();
+            }
+
+            return preferences;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {

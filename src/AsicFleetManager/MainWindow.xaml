@@ -3,12 +3,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="ASIC Fleet Manager" Height="900" Width="1500" MinHeight="760" MinWidth="1180"
         WindowStartupLocation="CenterScreen">
-  <Grid Margin="10">
+  <Grid Margin="10,0,10,10">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
-      <RowDefinition Height="190" />
+      <RowDefinition Height="*" MinHeight="190" />
       <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
+      <RowDefinition Height="2*" MinHeight="240" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
@@ -42,7 +42,9 @@
           <DataGrid x:Name="RangeGrid" Grid.Row="1" ItemsSource="{Binding ScanRanges, Mode=OneWay}" SelectedItem="{Binding SelectedRange, Mode=TwoWay}"
                     AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
                     HeadersVisibility="None" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Single"
-                    RowHeight="22" FontSize="10" Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0">
+                    RowHeight="22" FontSize="10" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True"
+                    ScrollViewer.IsDeferredScrollingEnabled="False" RequestBringIntoView="RangeGrid_OnRequestBringIntoView"
+                    Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0">
             <DataGrid.Resources>
               <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
               <Style TargetType="DataGridCell"><Setter Property="Padding" Value="1,0"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>

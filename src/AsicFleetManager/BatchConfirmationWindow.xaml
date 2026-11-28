@@ -12,8 +12,8 @@
     <TextBlock Text="Проверьте параметры операции. Предварительный список сокращён для удобства." TextWrapping="Wrap" Margin="0,0,0,10" Foreground="#555555" />
     <TextBox x:Name="PreviewText" Grid.Row="1" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" BorderBrush="#D5D5D5" BorderThickness="1" Padding="8" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
     <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-      <Button Content="Отмена" IsCancel="True" IsDefault="True" Width="95" Margin="0,0,8,0" />
-      <Button Content="Продолжить" Width="105" Click="ContinueButton_OnClick" />
+      <Button Content="Отмена" IsCancel="True" IsDefault="True" Height="30" Padding="10,0" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" Margin="0,0,8,0" />
+      <Button Content="Продолжить" Height="30" Padding="10,0" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" Click="ContinueButton_OnClick" />
     </StackPanel>
   </Grid>
 </Window>

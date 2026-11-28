@@ -50,17 +50,20 @@
             <CheckBox Content="Hashrate 5m" IsChecked="{Binding TableSettings.ShowHashrate, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Real-time Hashrate" IsChecked="{Binding TableSettings.ShowRealtimeHashrate, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Elapsed" IsChecked="{Binding TableSettings.ShowElapsed, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
-            <CheckBox Content="Пулы и worker-ы" IsChecked="{Binding TableSettings.ShowPools, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+            <CheckBox Content="URL пулов (Pool N)" IsChecked="{Binding TableSettings.ShowPoolUrls, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+            <CheckBox Content="Воркеры (Worker N)" IsChecked="{Binding TableSettings.ShowPoolWorkers, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Результат операции" IsChecked="{Binding TableSettings.ShowOperation, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
           </UniformGrid>
           <GroupBox Header="Формат вывода" Padding="10" Margin="0,0,0,12">
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <TextBlock Text="Знаков после запятой для TH/s" VerticalAlignment="Center" Margin="0,0,8,8" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding HashrateDecimalsChoices, Mode=OneWay}" SelectedItem="{Binding TableSettings.HashrateDecimals, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" Margin="0,0,0,8" />
               <TextBlock Grid.Row="1" Text="Формат Elapsed" VerticalAlignment="Center" Margin="0,0,8,0" />
               <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ElapsedFormatChoices, Mode=OneWay}" SelectedItem="{Binding TableSettings.ElapsedFormat, UpdateSourceTrigger=PropertyChanged}" Width="180" HorizontalAlignment="Left" />
+              <TextBlock Grid.Row="2" Text="Размер шрифта таблицы" VerticalAlignment="Center" Margin="0,8,8,0" />
+              <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding TableFontSizeChoices, Mode=OneWay}" SelectedItem="{Binding TableSettings.FontSize, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" Margin="0,8,0,0" />
             </Grid>
           </GroupBox>
           <TextBlock Text="Перетаскивайте заголовки таблицы, чтобы изменить порядок столбцов; порядок сохраняется автоматически. Выделите ячейку или диапазон ячеек и нажмите Ctrl+C, чтобы скопировать значения без заголовков." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
