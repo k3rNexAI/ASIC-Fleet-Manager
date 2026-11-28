@@ -110,6 +110,13 @@
               SelectionChanged="DeviceGrid_OnSelectionChanged" CanUserSortColumns="True" Background="White" Foreground="{StaticResource TextBrush}">
       <DataGrid.Columns>
         <DataGridTextColumn Header="IP" Binding="{Binding Ip, Mode=OneWay}" Width="135" />
+        <DataGridTemplateColumn Header="Web UI" Width="100">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <Button Content="Открыть" Click="OpenDeviceWebUi_OnClick" ToolTip="Открыть веб-интерфейс ASIC в браузере" Padding="5,2" Margin="1" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
         <DataGridTextColumn Header="Status" Binding="{Binding Status, Mode=OneWay}" Width="170" />
         <DataGridTextColumn Header="Type" Binding="{Binding Model, Mode=OneWay}" Width="*" />
         <DataGridTextColumn Header="Braiins OS" Binding="{Binding Firmware, Mode=OneWay}" Width="110" />

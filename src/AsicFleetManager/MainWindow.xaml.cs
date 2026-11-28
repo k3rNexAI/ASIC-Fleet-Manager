@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
 using AsicFleetManager.ViewModels;
@@ -28,6 +31,28 @@ public partial class MainWindow : Window
         _viewModel.UpdateGridSelection(
             e.AddedItems.OfType<DeviceRow>(),
             e.RemovedItems.OfType<DeviceRow>());
+
+    private void OpenDeviceWebUi_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: DeviceRow row }) return;
+        if (!IPAddress.TryParse(row.Ip, out var address) || address.AddressFamily != AddressFamily.InterNetwork)
+        {
+            MessageBox.Show(this, "В строке ASIC указан некорректный IPv4-адрес.", "Не удалось открыть веб-интерфейс",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var url = new UriBuilder(Uri.UriSchemeHttp, address.ToString()).Uri.AbsoluteUri;
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, $"Не удалось открыть {url} в браузере по умолчанию.\n\n{error.Message}",
+                "Не удалось открыть веб-интерфейс", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 
     private void MinerPasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e) =>
         _viewModel.SetPassword(MinerPasswordBox.Password);
