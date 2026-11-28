@@ -45,13 +45,13 @@ Assert(CountOccurrences(mainWindowXaml, "{Binding Total, Mode=OneWay}") == 2,
 Assert(mainWindowXaml.Contains("{Binding OnlineCount, Mode=OneWay}", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("{Binding SelectedCount, Mode=OneWay}", StringComparison.Ordinal),
     "Read-only счётчики окна должны быть явно односторонними.");
-Assert(mainWindowXaml.Contains("Header=\"Web UI\"", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("Click=\"OpenDeviceWebUi_OnClick\"", StringComparison.Ordinal),
-    "В таблице ASIC должна быть кнопка Web UI с подключённым обработчиком.");
+Assert(mainWindowXaml.Contains("MouseDoubleClick=\"DeviceGrid_OnMouseDoubleClick\"", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("Header=\"Web UI\"", StringComparison.Ordinal),
+    "В таблице ASIC должен быть подключён двойной клик, отдельная Web UI кнопка не нужна.");
 
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
 Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay mode.");
-Console.WriteLine("PASS: ASIC Web UI button is present and wired to its click handler.");
+Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedicated button.");
 
 static string FindRepositoryRoot()
 {

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using AsicFleetManager.ViewModels;
 
 namespace AsicFleetManager;
@@ -32,9 +33,16 @@ public partial class MainWindow : Window
             e.AddedItems.OfType<DeviceRow>(),
             e.RemovedItems.OfType<DeviceRow>());
 
-    private void OpenDeviceWebUi_OnClick(object sender, RoutedEventArgs e)
+    private void DeviceGrid_OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: DeviceRow row }) return;
+        if (e.OriginalSource is not DependencyObject originalSource) return;
+        if (ItemsControl.ContainerFromElement(DeviceGrid, originalSource) is not DataGridRow { Item: DeviceRow row }) return;
+        OpenDeviceWebUi(row);
+        e.Handled = true;
+    }
+
+    private void OpenDeviceWebUi(DeviceRow row)
+    {
         if (!IPAddress.TryParse(row.Ip, out var address) || address.AddressFamily != AddressFamily.InterNetwork)
         {
             MessageBox.Show(this, "В строке ASIC указан некорректный IPv4-адрес.", "Не удалось открыть веб-интерфейс",
