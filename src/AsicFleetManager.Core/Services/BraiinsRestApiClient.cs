@@ -28,6 +28,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         using var constraints = await TryGetJsonAsync(address, "/api/v1/configuration/constraints", token, cancellationToken);
         using var configuration = await TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
         using var pools = await TryGetJsonAsync(address, "/api/v1/pools/", token, cancellationToken);
+        using var statistics = await TryGetJsonAsync(address, "/api/v1/miner/stats", token, cancellationToken);
 
         var root = details.RootElement;
         var firmware = FirstString(root, "bos_version", "current") ??
@@ -50,10 +51,22 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             SupportedTuners = supported,
             ApiMajor = ReadInt(root, "api_version", "major"),
             ApiMinor = ReadInt(root, "api_version", "minor"),
+            HashrateThs = BraiinsMetricsParser.ReadHashrateThs(statistics?.RootElement),
+            RealtimeHashrateThs = BraiinsMetricsParser.ReadRealtimeHashrateThs(statistics?.RootElement),
+            ElapsedSeconds = BraiinsMetricsParser.ReadElapsedSeconds(root),
             PoolGroupUid = pool?.Uid,
             PoolGroupName = pool?.Name,
             Pools = poolGroups.SelectMany(group => group.Pools).ToArray()
         };
+    }
+
+    public async Task<MinerLiveMetrics> GetLiveMetricsAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken)
+    {
+        var token = await LoginAsync(address, credentials, cancellationToken);
+        using var statistics = await TryGetJsonAsync(address, "/api/v1/miner/stats", token, cancellationToken);
+        return new(
+            BraiinsMetricsParser.ReadHashrateThs(statistics?.RootElement),
+            BraiinsMetricsParser.ReadRealtimeHashrateThs(statistics?.RootElement));
     }
 
     public async Task<DeviceOperationResult> SetTunerAsync(IPAddress address, MinerCredentials credentials, TunerType tunerType, CancellationToken cancellationToken)

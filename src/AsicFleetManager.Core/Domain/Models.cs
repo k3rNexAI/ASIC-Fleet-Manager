@@ -26,6 +26,9 @@ public sealed record MinerSnapshot
     public IReadOnlyList<TunerType> SupportedTuners { get; init; } = [];
     public int ApiMajor { get; init; }
     public int ApiMinor { get; init; }
+    public double? HashrateThs { get; init; }
+    public double? RealtimeHashrateThs { get; init; }
+    public long? ElapsedSeconds { get; init; }
     public string? PoolGroupUid { get; init; }
     public string? PoolGroupName { get; init; }
     public IReadOnlyList<PoolStatus> Pools { get; init; } = [];
@@ -45,6 +48,9 @@ public sealed record MinerSnapshot
 
 /// <summary>Непривилегированное представление пула из status read model; пароль API не возвращает.</summary>
 public sealed record PoolStatus(string Url, string Worker);
+
+/// <summary>Обновляемые значения скорости майнинга из Braiins GetMinerStats.</summary>
+public sealed record MinerLiveMetrics(double? HashrateThs, double? RealtimeHashrateThs);
 
 /// <summary>Пул с пользовательским ярлыком роли; роль — настройка приложения, не поле Public API.</summary>
 public sealed record PoolEndpoint(string Label, string Url, string Worker, string Password);

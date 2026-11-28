@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
@@ -17,6 +18,12 @@ namespace AsicFleetManager.ViewModels;
 public sealed class DeviceRow : INotifyPropertyChanged
 {
     private string _operation = "—";
+    private int _hashrateDecimals = 1;
+    private double? _hashrateThs;
+    private double? _realtimeHashrateThs;
+    private string _elapsedFormat = "Days";
+    private bool _metricsInitialized;
+    private readonly DateTime _capturedAtUtc = DateTime.UtcNow;
 
     public required MinerSnapshot Snapshot { get; init; }
     public string Ip => Snapshot.Host;
@@ -24,12 +31,67 @@ public sealed class DeviceRow : INotifyPropertyChanged
     public string Model => Snapshot.Model;
     public string Firmware => Snapshot.FirmwareVersion;
     public string Tuner => Snapshot.CurrentTuner == TunerType.Unknown ? "Неизвестно" : Snapshot.CurrentTuner.ToString();
+    public double? HashrateThs => _hashrateThs;
+    public double? RealtimeHashrateThs => _realtimeHashrateThs;
+    public long? ElapsedSeconds => CurrentElapsedSeconds;
+    public string Hashrate => _hashrateThs is { } rate
+        ? rate.ToString($"N{_hashrateDecimals}", CultureInfo.CurrentCulture)
+        : "—";
+    public string RealtimeHashrate => _realtimeHashrateThs is { } rate
+        ? rate.ToString($"N{_hashrateDecimals}", CultureInfo.CurrentCulture)
+        : "—";
+    public string Elapsed => FormatElapsed(CurrentElapsedSeconds, _elapsedFormat);
+    private long? CurrentElapsedSeconds
+    {
+        get
+        {
+            if (Snapshot.ElapsedSeconds is not { } baseSeconds || baseSeconds <= 0) return Snapshot.ElapsedSeconds;
+            var increment = Math.Max(0, (long)(DateTime.UtcNow - _capturedAtUtc).TotalSeconds);
+            var maximum = (long)TimeSpan.MaxValue.TotalSeconds;
+            return baseSeconds > maximum - increment ? maximum : baseSeconds + increment;
+        }
+    }
     public string Status => Snapshot.Error is null ? Snapshot.Status : $"Ошибка: {Snapshot.Error}";
     public bool SupportsContinuous => Snapshot.SupportsContinuousTuner;
     public string Operation { get => _operation; set { _operation = value; OnPropertyChanged(); } }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new(propertyName));
+
+    public void ApplyDisplayFormat(DeviceTablePreferences preferences)
+    {
+        _hashrateDecimals = preferences.HashrateDecimals;
+        _elapsedFormat = preferences.ElapsedFormat;
+        if (!_metricsInitialized)
+        {
+            _hashrateThs = Snapshot.HashrateThs;
+            _realtimeHashrateThs = Snapshot.RealtimeHashrateThs;
+            _metricsInitialized = true;
+        }
+        OnPropertyChanged(nameof(Hashrate));
+        OnPropertyChanged(nameof(RealtimeHashrate));
+        OnPropertyChanged(nameof(Elapsed));
+    }
+
+    public void UpdateLiveMetrics(MinerLiveMetrics metrics)
+    {
+        _hashrateThs = metrics.HashrateThs;
+        _realtimeHashrateThs = metrics.RealtimeHashrateThs;
+        OnPropertyChanged(nameof(Hashrate));
+        OnPropertyChanged(nameof(RealtimeHashrate));
+    }
+
+    public void RefreshElapsed() => OnPropertyChanged(nameof(Elapsed));
+
+    private static string FormatElapsed(long? seconds, string format)
+    {
+        if (seconds is null) return "—";
+        var safeSeconds = Math.Min(seconds.Value, (long)TimeSpan.MaxValue.TotalSeconds);
+        var elapsed = TimeSpan.FromSeconds(safeSeconds);
+        return format == "Hours"
+            ? $"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}"
+            : $"{(long)elapsed.TotalDays} д {elapsed.Hours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+    }
 
     private static uint ToSortableIpv4(IPAddress address)
     {
@@ -67,17 +129,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private double _progressPercent;
     private bool _isScanning;
     private bool _onlySuccess = true;
+    private CancellationTokenSource? _liveMetricsCancellation;
 
     public ObservableCollection<ScanRangeEntry> ScanRanges { get; } = [];
     public ObservableCollection<DeviceRow> Devices { get; } = [];
     public ICollectionView DeviceView { get; }
+    public DeviceTablePreferences TableSettings { get; }
     public IReadOnlyList<TunerType> TunerChoices { get; } = [TunerType.Continuous, TunerType.Normal];
     public IReadOnlyList<int> ScanConcurrencyChoices { get; } = [8, 16, 32, 64];
     public IReadOnlyList<int> ProbeTimeoutChoices { get; } = [3, 5, 7, 10, 15];
+    public IReadOnlyList<int> HashrateDecimalsChoices { get; } = [0, 1, 2, 3];
+    public IReadOnlyList<string> ElapsedFormatChoices { get; } = ["Days", "Hours"];
     public Func<string, bool>? ConfirmBatch { get; set; }
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? RequestSelectAllGrid;
     public event Action? RequestClearGridSelection;
+    public event Action? TableSettingsChanged;
 
     public string Username { get => _username; set => Set(ref _username, value); }
     public string Password { get => _password; set => Set(ref _password, value); }
@@ -143,7 +210,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public RelayCommand CancelScanCommand { get; }
     public RelayCommand AddRangeCommand { get; }
     public RelayCommand RemoveRangeCommand { get; }
+    public RelayCommand EnableAllRangesCommand { get; }
+    public RelayCommand DisableAllRangesCommand { get; }
     public RelayCommand AutoImportRangesCommand { get; }
+    public RelayCommand CopyPoolsFromSelectedCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand ClearSelectionCommand { get; }
 
@@ -152,6 +222,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         DeviceView = CollectionViewSource.GetDefaultView(Devices);
         DeviceView.Filter = item => !OnlySuccess || item is DeviceRow row && row.Snapshot.Error is null;
         DeviceView.SortDescriptions.Add(new SortDescription(nameof(DeviceRow.IpSortKey), ListSortDirection.Ascending));
+        TableSettings = DeviceTablePreferencesStore.Load();
+        TableSettings.PropertyChanged += (_, _) =>
+        {
+            DeviceTablePreferencesStore.Save(TableSettings);
+            foreach (var row in Devices) row.ApplyDisplayFormat(TableSettings);
+            TableSettingsChanged?.Invoke();
+        };
 
         ScanCommand = new(ScanAsync, () => !IsScanning);
         CancelScanCommand = new(CancelScan, () => IsScanning);
@@ -159,7 +236,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ApplyPoolsCommand = new(ApplyPoolsAsync, () => !IsScanning);
         AddRangeCommand = new(AddRange);
         RemoveRangeCommand = new(RemoveSelectedRange);
+        EnableAllRangesCommand = new(() => SetAllRangesEnabled(true));
+        DisableAllRangesCommand = new(() => SetAllRangesEnabled(false));
         AutoImportRangesCommand = new(AutoImportLocalRanges);
+        CopyPoolsFromSelectedCommand = new(CopyPoolsFromSelected);
         SelectAllCommand = new(() => RequestSelectAllGrid?.Invoke());
         ClearSelectionCommand = new(() => RequestClearGridSelection?.Invoke());
 
@@ -181,6 +261,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         UpdateSelectedCount();
     }
 
+    public void ReplaceGridSelection(IEnumerable<DeviceRow> selected)
+    {
+        _gridSelection.Clear();
+        foreach (var row in selected) _gridSelection.Add(row);
+        UpdateSelectedCount();
+    }
+
     private void AddRange()
     {
         var range = new ScanRangeEntry();
@@ -194,6 +281,49 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var index = ScanRanges.IndexOf(SelectedRange);
         ScanRanges.Remove(SelectedRange);
         SelectedRange = ScanRanges.Count == 0 ? null : ScanRanges[Math.Clamp(index, 0, ScanRanges.Count - 1)];
+    }
+
+    private void SetAllRangesEnabled(bool enabled)
+    {
+        foreach (var range in ScanRanges) range.IsEnabled = enabled;
+        Status = enabled ? $"Включены все диапазоны ({ScanRanges.Count})." : "Все диапазоны отключены.";
+    }
+
+    private void CopyPoolsFromSelected()
+    {
+        var selected = SelectedDevices();
+        if (selected.Count != 1)
+        {
+            Status = "Для копирования pool settings выберите ровно один онлайн ASIC.";
+            return;
+        }
+
+        var source = selected[0];
+        var pools = source.Snapshot.Pools.Take(3).ToArray();
+        if (pools.Length == 0)
+        {
+            Status = $"У {source.Ip} не обнаружено настроенных пулов.";
+            return;
+        }
+
+        Pool1Url = pools.ElementAtOrDefault(0)?.Url ?? "";
+        Pool1WorkerPrefix = pools.ElementAtOrDefault(0) is { } pool1
+            ? PoolWorkerNaming.RemoveAddressSuffix(pool1.Worker, source.Snapshot.Address)
+            : "";
+        Pool2Url = pools.ElementAtOrDefault(1)?.Url ?? "";
+        Pool2WorkerPrefix = pools.ElementAtOrDefault(1) is { } pool2
+            ? PoolWorkerNaming.RemoveAddressSuffix(pool2.Worker, source.Snapshot.Address)
+            : "";
+        Pool3Url = pools.ElementAtOrDefault(2)?.Url ?? "";
+        Pool3WorkerPrefix = pools.ElementAtOrDefault(2) is { } pool3
+            ? PoolWorkerNaming.RemoveAddressSuffix(pool3.Worker, source.Snapshot.Address)
+            : "";
+
+        // The API never returns existing pool passwords: clearing prevents reusing a secret on a different endpoint.
+        Pool1Password = Pool2Password = Pool3Password = "";
+        Status = pools.Length < source.Snapshot.Pools.Count
+            ? $"Скопированы первые 3 пула с {source.Ip}; API не возвращает пароли, введите их заново. Остальные пулы не поместились в редактор."
+            : $"Пулы скопированы с {source.Ip}; API не возвращает пароли, введите их заново при необходимости.";
     }
 
     /// <summary>Imports bounded RFC1918 networks only; it never starts a scan.</summary>
@@ -261,6 +391,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try { addresses = ParseEnabledRanges().ToArray(); }
         catch (FormatException error) { Status = error.Message; return; }
 
+        StopLiveMetricsRefresh();
         RequestClearGridSelection?.Invoke();
         _gridSelection.Clear();
         SelectedCount = 0;
@@ -330,6 +461,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     resultRow = FailedRow(address, SafeMessage(error));
                 }
 
+                resultRow.ApplyDisplayFormat(TableSettings);
                 pendingUiRows.Enqueue(resultRow);
                 var done = Interlocked.Increment(ref processed);
                 if (done % 8 == 0 || done == Total)
@@ -361,6 +493,63 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _scanCancellation = null;
             scanCancellation.Dispose();
             IsScanning = false;
+            if (Devices.Any(row => row.Snapshot.Error is null)) StartLiveMetricsRefresh();
+        }
+    }
+
+    public void StopLiveMetricsRefresh() => _liveMetricsCancellation?.Cancel();
+
+    private void StartLiveMetricsRefresh()
+    {
+        StopLiveMetricsRefresh();
+        _liveMetricsCancellation = new CancellationTokenSource();
+        _ = RefreshLiveMetricsLoopAsync(_liveMetricsCancellation);
+    }
+
+    private async Task RefreshLiveMetricsLoopAsync(CancellationTokenSource refreshCancellation)
+    {
+        var cancellationToken = refreshCancellation.Token;
+        using var concurrency = new SemaphoreSlim(8, 8);
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
+                var rows = Devices.Where(row => row.Snapshot.Error is null).ToArray();
+                await Task.WhenAll(rows.Select(async row =>
+                {
+                    await concurrency.WaitAsync(cancellationToken);
+                    try
+                    {
+                        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                        requestTimeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(ProbeTimeoutSeconds, 2, 30)));
+                        var metrics = await _api.GetLiveMetricsAsync(row.Snapshot.Address, CurrentCredentials(), requestTimeout.Token);
+                        await System.Windows.Application.Current.Dispatcher.InvokeAsync(() => row.UpdateLiveMetrics(metrics));
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        // Window is closing or a new scan has started.
+                    }
+                    catch
+                    {
+                        // Keep the last successful 5-second sample; transient failures must not stop other miners' refreshes.
+                    }
+                    finally { concurrency.Release(); }
+                }));
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    foreach (var row in rows) row.RefreshElapsed();
+                });
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected when the user starts another scan or closes the application.
+        }
+        finally
+        {
+            if (ReferenceEquals(_liveMetricsCancellation, refreshCancellation)) _liveMetricsCancellation = null;
+            refreshCancellation.Dispose();
         }
     }
 

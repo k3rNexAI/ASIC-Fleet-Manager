@@ -23,4 +23,16 @@ public static class PoolWorkerNaming
         var octets = minerAddress.GetAddressBytes();
         return $"{prefix}{octets[2]}x{octets[3]}";
     }
+
+    /// <summary>Удаляет собственный адресный суффикс ASIC, если worker оканчивается на него.</summary>
+    public static string RemoveAddressSuffix(string worker, IPAddress minerAddress)
+    {
+        ArgumentNullException.ThrowIfNull(worker);
+        var octets = minerAddress.GetAddressBytes();
+        if (minerAddress.AddressFamily != AddressFamily.InterNetwork) return worker;
+        var suffix = $"{octets[2]}x{octets[3]}";
+        return worker.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+            ? worker[..^suffix.Length]
+            : worker;
+    }
 }

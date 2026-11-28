@@ -7,6 +7,7 @@ namespace AsicFleetManager.Core.Services;
 public interface IMinerApiClient
 {
     Task<MinerSnapshot> ProbeAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken);
+    Task<MinerLiveMetrics> GetLiveMetricsAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken);
     Task<DeviceOperationResult> SetTunerAsync(IPAddress address, MinerCredentials credentials, TunerType tunerType, CancellationToken cancellationToken);
     Task<DeviceOperationResult> ApplyPoolProfileAsync(IPAddress address, MinerCredentials credentials, PoolProfile profile, CancellationToken cancellationToken);
 }

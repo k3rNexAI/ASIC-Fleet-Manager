@@ -45,17 +45,24 @@
     <Grid Grid.Row="1" Margin="0,0,0,8">
       <Grid.ColumnDefinitions><ColumnDefinition Width="330"/><ColumnDefinition Width="*"/><ColumnDefinition Width="225"/></Grid.ColumnDefinitions>
       <GroupBox Grid.Column="0" Header="Диапазоны сети" Margin="0,0,5,0">
-        <DataGrid x:Name="RangeGrid" ItemsSource="{Binding ScanRanges, Mode=OneWay}" SelectedItem="{Binding SelectedRange, Mode=TwoWay}"
-                  AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
-                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Single"
-                  Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0">
-          <DataGrid.Columns>
-            <DataGridCheckBoxColumn Header="✓" Binding="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" Width="34" />
-            <DataGridTextColumn Header="МЕТКА" Binding="{Binding Label, UpdateSourceTrigger=PropertyChanged}" Width="95" />
-            <DataGridTextColumn Header="НАЧАЛО" Binding="{Binding StartAddress, UpdateSourceTrigger=PropertyChanged}" Width="*" />
-            <DataGridTextColumn Header="КОНЕЦ" Binding="{Binding EndAddress, UpdateSourceTrigger=PropertyChanged}" Width="*" />
-          </DataGrid.Columns>
-        </DataGrid>
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+            <Button Content="Все для скана" Command="{Binding EnableAllRangesCommand}" ToolTip="Включить все диапазоны для следующего сканирования" />
+            <Button Content="Снять все" Command="{Binding DisableAllRangesCommand}" ToolTip="Отключить все диапазоны" />
+          </StackPanel>
+          <DataGrid x:Name="RangeGrid" Grid.Row="1" ItemsSource="{Binding ScanRanges, Mode=OneWay}" SelectedItem="{Binding SelectedRange, Mode=TwoWay}"
+                    AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                    HeadersVisibility="None" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Single"
+                    Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0">
+            <DataGrid.Columns>
+              <DataGridCheckBoxColumn Binding="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" Width="34" />
+              <DataGridTextColumn Binding="{Binding Label, UpdateSourceTrigger=PropertyChanged}" Width="95" />
+              <DataGridTextColumn Binding="{Binding StartAddress, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+              <DataGridTextColumn Binding="{Binding EndAddress, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Grid>
       </GroupBox>
 
       <GroupBox Grid.Column="1" Header="Настройка пулов" Margin="5,0">
@@ -82,7 +89,10 @@
           <PasswordBox x:Name="Pool3PasswordBox" Grid.Row="3" Grid.Column="3" ToolTip="Пароль пула 3" PasswordChanged="Pool3PasswordBox_OnPasswordChanged" Margin="2" />
 
           <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="К каждому worker без точки добавляются последние октеты IP: ExpAP.05x + 10.1.10.34 → ExpAP.05x10x34. Пароли не сохраняются." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="3,3,3,0" VerticalAlignment="Center" />
-          <Button Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Content="Config Selected" Command="{Binding ApplyPoolsCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" HorizontalAlignment="Right" Margin="2,3,2,0" />
+          <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="2,3,2,0">
+            <Button Content="Копировать пулы с ASIC" Command="{Binding CopyPoolsFromSelectedCommand}" ToolTip="Скопировать URL и worker-ы одного выбранного устройства в редактор" />
+            <Button Content="Config Selected" Command="{Binding ApplyPoolsCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" />
+          </StackPanel>
         </Grid>
       </GroupBox>
 
@@ -105,14 +115,20 @@
 
     <!-- Wide, sortable miner table, matching the BTC Tools main-window hierarchy. -->
     <DataGrid x:Name="DeviceGrid" Grid.Row="3" ItemsSource="{Binding DeviceView, Mode=OneWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
-              HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Extended"
-              SelectionChanged="DeviceGrid_OnSelectionChanged" MouseDoubleClick="DeviceGrid_OnMouseDoubleClick" Sorting="DeviceGrid_OnSorting" CanUserSortColumns="True" Background="White" Foreground="{StaticResource TextBrush}">
+              HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="26" SelectionUnit="CellOrRowHeader" SelectionMode="Extended"
+              SelectionChanged="DeviceGrid_OnSelectionChanged" SelectedCellsChanged="DeviceGrid_OnSelectedCellsChanged"
+              MouseDoubleClick="DeviceGrid_OnMouseDoubleClick" Sorting="DeviceGrid_OnSorting" CanUserSortColumns="True" CanUserReorderColumns="True"
+              ClipboardCopyMode="ExcludeHeader" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+              Background="White" Foreground="{StaticResource TextBrush}">
       <DataGrid.Columns>
         <DataGridTextColumn Header="IP" SortMemberPath="IpSortKey" Binding="{Binding Ip, Mode=OneWay}" Width="115" />
         <DataGridTextColumn Header="Status" SortMemberPath="Status" Binding="{Binding Status, Mode=OneWay}" Width="145" />
         <DataGridTextColumn Header="Type" SortMemberPath="Model" Binding="{Binding Model, Mode=OneWay}" Width="*" />
         <DataGridTextColumn Header="Braiins OS" SortMemberPath="Firmware" Binding="{Binding Firmware, Mode=OneWay}" Width="95" />
         <DataGridTextColumn Header="Tuner" SortMemberPath="Tuner" Binding="{Binding Tuner, Mode=OneWay}" Width="85" />
+        <DataGridTextColumn Header="Hashrate 5m (TH/s)" SortMemberPath="HashrateThs" Binding="{Binding Hashrate, Mode=OneWay}" Width="145" />
+        <DataGridTextColumn Header="Real-time (TH/s)" SortMemberPath="RealtimeHashrateThs" Binding="{Binding RealtimeHashrate, Mode=OneWay}" Width="135" />
+        <DataGridTextColumn Header="Elapsed" SortMemberPath="ElapsedSeconds" Binding="{Binding Elapsed, Mode=OneWay}" Width="120" />
         <DataGridTextColumn Header="Operation / Result" SortMemberPath="Operation" Binding="{Binding Operation, Mode=OneWay}" Width="180" />
       </DataGrid.Columns>
     </DataGrid>

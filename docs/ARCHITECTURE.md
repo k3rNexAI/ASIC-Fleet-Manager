@@ -11,6 +11,8 @@
 
 - Login: `POST /api/v1/auth/login` с username/password; ответ содержит token.
 - Чтение майнера: `GET /api/v1/miner/details`.
+- Hashrate: `GET /api/v1/miner/stats`; `miner_stats.real_hashrate.last_5m.gigahash_per_second` конвертируется в TH/s, а `last_5s` выводится отдельным real-time значением. Таблица повторно запрашивает статистику онлайн-устройств каждые 10 секунд с ограничением восьми одновременных запросов.
+- Elapsed: `bosminer_uptime_s` из miner details; если поле отсутствует, используется `system_uptime_s`. Явный нулевой uptime bosminer не заменяется uptime системы.
 - Чтение возможностей: `GET /api/v1/configuration/constraints`; continuous tuner определяется через `tuner_constraints.tuner_types`.
 - Чтение конфигурации: `GET /api/v1/configuration/miner`; текущий тип — `tuner.tuner_type`.
 - Задать тип: `PUT /api/v1/performance/tuner-type` с JSON `{ "tuner_type": 2 }` для CONTINUOUS или `1` для NORMAL. Успешный ответ содержит выбранный tuner_type. `save_action` в REST схеме устарел и игнорируется.
@@ -18,6 +20,9 @@
 - При обновлении группы REST body должен содержать `name`, `pools` и при наличии `load_balance_strategy`, но group UID задаётся только в URL. При создании UID не передают; создание пока намеренно не реализовано.
 - Список pool groups в batch PUT полностью заменяет существующие группы, поэтому для обычного назначения профиля он не используется.
 - Три строки редактора формируют до трёх endpoint-ов. В каждой записи `user` индивидуален для ASIC: к введённому worker prefix без дополнительной точки добавляются третий и четвёртый октеты адреса в формате `XxY`. Таблица инвентаря создаёт отдельные `Pool N` / `Worker N` колонки для всех найденных пулов из всех pool groups; пароли API не возвращает.
+- Команда копирования пулов берёт URL и worker с одного выбранного онлайн ASIC, снимает распознанный IP-суффикс worker-а и очищает поля пароля: API секреты не возвращает.
+- Таблица позволяет выбирать ячейки/строки и копировать значения через `Ctrl+C` без заголовков, перетаскивать столбцы и прокручивать их по горизонтали. Настройки видимости столбцов, точности TH/s, формата Elapsed и порядка столбцов сохраняются в `%LOCALAPPDATA%/ASIC Fleet Manager/device-table.json`; учётные данные туда не попадают.
+- Кнопки диапазонов позволяют включить все записи для следующего сканирования или снять все флажки.
 
 ## Смысл Continuous Tuner в 26.11
 
@@ -34,7 +39,7 @@ BOS 26.11 Public API добавляет выбор tuner type. Клиент не
 
 ## Границы прототипа
 
-Пока реализованы Braiins REST, ручной ввод IP-целей, один tuner mode change, обновление одной существующей pool group, per-device результат, а также WPF main screen и отдельное окно Miner Login. Нет gRPC, legacy CGMiner transport, firmware flashing, stock firmware/других брендов, профилей сохранения, rollback, параллельной отмены очереди, installer/signing, централизованного облачного доступа, и формально подтверждённого primary/backup failover. Добавлять их поэтапно после испытаний на реальном оборудовании.
+Пока реализованы Braiins REST, ввод IP-целей, live-инвентаризация, tuner mode change, обновление одной существующей pool group, per-device результат, а также WPF main screen и отдельное окно Miner Login. Нет gRPC, legacy CGMiner transport, firmware flashing, stock firmware/других брендов, профилей сохранения, rollback, параллельной отмены очереди, installer/signing, централизованного облачного доступа, и формально подтверждённого primary/backup failover. Добавлять их поэтапно после испытаний на реальном оборудовании.
 
 ## Официальные источники
 

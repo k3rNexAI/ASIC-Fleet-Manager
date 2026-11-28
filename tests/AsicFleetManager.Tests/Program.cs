@@ -27,6 +27,9 @@ Assert(lastIpv4.Count == 1 && lastIpv4[0].ToString() == "255.255.255.255", "Гр
 
 var worker = PoolWorkerNaming.Build("ExpAP.05x", IPAddress.Parse("10.1.10.34"));
 Assert(worker == "ExpAP.05x10x34", "К базовой части worker должны добавляться третий и четвёртый октеты ASIC в формате XxY без точки.");
+Assert(PoolWorkerNaming.RemoveAddressSuffix(worker, IPAddress.Parse("10.1.10.34")) == "ExpAP.05x" &&
+       PoolWorkerNaming.RemoveAddressSuffix("custom-worker", IPAddress.Parse("10.1.10.34")) == "custom-worker",
+    "При копировании worker должен сниматься только совпадающий IP-суффикс.");
 
 const string apiPoolArrayJson = """[{"name":"Main","uid":"group-1","strategy":{"quota":{"value":100}},"pools":[{"url":"stratum+tcp://pool.example:3333","user":"miner.10x34","enabled":true,"active":true}]}]""";
 using var poolArrayDocument = JsonDocument.Parse(apiPoolArrayJson);
@@ -40,6 +43,30 @@ const string wrappedPoolJson = """{"pool_groups":[{"uid":"wrapped-1","pools":[{"
 using var wrappedPoolDocument = JsonDocument.Parse(wrappedPoolJson);
 Assert(BraiinsPoolGroupsParser.Parse(wrappedPoolDocument.RootElement).Single().Pools.Single().Worker == "backup-worker",
     "Pool group parser must continue supporting the pool_groups object wrapper.");
+
+const string statsJson = """{"miner_stats":{"real_hashrate":{"last_5s":{"gigahash_per_second":125000},"last_5m":{"gigahash_per_second":118750}}}}""";
+using var statsDocument = JsonDocument.Parse(statsJson);
+Assert(BraiinsMetricsParser.ReadHashrateThs(statsDocument.RootElement) == 118.75,
+    "The 5-minute Braiins GH/s sample must convert to TH/s without losing precision.");
+Assert(BraiinsMetricsParser.ReadRealtimeHashrateThs(statsDocument.RootElement) == 125,
+    "The documented last_5s GH/s sample must be exposed separately as real-time TH/s.");
+const string camelCaseStatsJson = """{"minerStats":{"realHashrate":{"last5s":{"gigahashPerSecond":1000},"last_5m":{"gigahash_per_second":2000}}}}""";
+using var camelCaseStatsDocument = JsonDocument.Parse(camelCaseStatsJson);
+Assert(BraiinsMetricsParser.ReadHashrateThs(camelCaseStatsDocument.RootElement) == 2 &&
+       BraiinsMetricsParser.ReadRealtimeHashrateThs(camelCaseStatsDocument.RootElement) is null,
+    "Parser must accept camelCase properties but only consume the explicit documented last_5s realtime window.");
+const string uptimeJson = """{"bosminer_uptime_s":3601,"system_uptime_s":7200}""";
+using var uptimeDocument = JsonDocument.Parse(uptimeJson);
+Assert(BraiinsMetricsParser.ReadElapsedSeconds(uptimeDocument.RootElement) == 3601,
+    "Elapsed must prefer bosminer uptime over system uptime.");
+const string fallbackUptimeJson = """{"system_uptime_s":7200}""";
+using var fallbackUptimeDocument = JsonDocument.Parse(fallbackUptimeJson);
+Assert(BraiinsMetricsParser.ReadElapsedSeconds(fallbackUptimeDocument.RootElement) == 7200,
+    "System uptime must be used when bosminer uptime is not returned.");
+const string zeroUptimeJson = """{"bosminer_uptime_s":0,"system_uptime_s":7200}""";
+using var zeroUptimeDocument = JsonDocument.Parse(zeroUptimeJson);
+Assert(BraiinsMetricsParser.ReadElapsedSeconds(zeroUptimeDocument.RootElement) == 0,
+    "An explicit zero bosminer uptime must not fall back to system uptime.");
 
 try
 {
@@ -56,6 +83,9 @@ var mainWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicF
 var mainWindowCodeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml.cs"));
 var apiClientSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager.Core", "Services", "BraiinsRestApiClient.cs"));
 var settingsWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SettingsWindow.xaml"));
+var preferencesSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "DeviceTablePreferences.cs"));
+var tablePreferencesStore = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "Infrastructure", "DeviceTablePreferencesStore.cs"));
+var mainViewModelSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "MainViewModel.cs"));
 Assert(mainWindowXaml.Contains("Value=\"{Binding ProgressPercent, Mode=OneWay}\"", StringComparison.Ordinal),
     "ProgressBar должен читать ProgressPercent в режиме OneWay.");
 Assert(mainWindowXaml.Contains("{Binding ProgressPercent, Mode=OneWay, StringFormat=", StringComparison.Ordinal),
@@ -89,6 +119,24 @@ Assert(mainWindowXaml.Contains("Sorting=\"DeviceGrid_OnSorting\"", StringCompari
        mainWindowCodeBehind.Contains("ModifierKeys.Shift", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("new string('•', priority)", StringComparison.Ordinal),
     "Shift+клик должен поддерживать multi-sort и показывать приоритет через стрелки/точки в заголовках.");
+Assert(mainWindowXaml.Contains("SelectionUnit=\"CellOrRowHeader\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("ClipboardCopyMode=\"ExcludeHeader\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("CanUserReorderColumns=\"True\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("ScrollViewer.HorizontalScrollBarVisibility=\"Auto\"", StringComparison.Ordinal),
+    "Таблица должна поддерживать выделение/копирование ячеек, перемещение колонок и горизонтальную прокрутку.");
+Assert(mainWindowXaml.Contains("EnableAllRangesCommand", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("DisableAllRangesCommand", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("HeadersVisibility=\"None\"", StringComparison.Ordinal),
+    "Диапазоны должны иметь массовые кнопки выбора, а колонки чекбоксов и границ — без заголовков.");
+Assert(settingsWindowXaml.Contains("Header=\"Таблица устройств\"", StringComparison.Ordinal) &&
+       preferencesSource.Contains("HashrateDecimals", StringComparison.Ordinal) &&
+       preferencesSource.Contains("ElapsedFormat", StringComparison.Ordinal) &&
+       tablePreferencesStore.Contains("device-table.json", StringComparison.Ordinal),
+    "Настройки видимости/формата таблицы должны храниться отдельно от учётных данных.");
+Assert(mainViewModelSource.Contains("CopyPoolsFromSelected", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Pool1Password = Pool2Password = Pool3Password = \"\"", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("API не возвращает пароли", StringComparison.Ordinal),
+    "Копирование пулов должно брать источник с одного ASIC и очищать неизвестные пароли.");
 
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
 Console.WriteLine("PASS: per-miner worker suffix format (ExpAP.05x + 10.1.10.34 -> ExpAP.05x10x34).");
@@ -97,6 +145,9 @@ Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay 
 Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedicated button.");
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
+Console.WriteLine("PASS: Braiins 5m and last_5s hashrate parsing/conversion to TH/s; elapsed uptime fallback and explicit zero.");
+Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
+Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 
 static string FindRepositoryRoot()
 {

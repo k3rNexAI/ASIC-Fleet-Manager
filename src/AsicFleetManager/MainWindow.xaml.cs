@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using AsicFleetManager.Infrastructure;
 using AsicFleetManager.ViewModels;
 
 namespace AsicFleetManager;
@@ -35,13 +36,20 @@ public partial class MainWindow : Window
             MessageBoxImage.Warning,
             MessageBoxResult.No) == MessageBoxResult.Yes;
         _viewModel.RequestSelectAllGrid += () => DeviceGrid.SelectAll();
-        _viewModel.RequestClearGridSelection += () => DeviceGrid.UnselectAll();
+        _viewModel.RequestClearGridSelection += () =>
+        {
+            DeviceGrid.UnselectAll();
+            DeviceGrid.UnselectAllCells();
+        };
+        _viewModel.TableSettingsChanged += ApplyTableSettings;
+        Closed += MainWindow_OnClosed;
         DataContext = _viewModel;
         _operationColumn = DeviceGrid.Columns.Single(column => column.SortMemberPath == nameof(DeviceRow.Operation));
         _viewModel.Devices.CollectionChanged += Devices_OnCollectionChanged;
 
         var ipColumn = DeviceGrid.Columns.Single(column => column.SortMemberPath == nameof(DeviceRow.IpSortKey));
         _sortOrder.Add((ipColumn, ListSortDirection.Ascending));
+        ApplyTableSettings();
         ApplySortDescriptions();
         UpdateSortHeaders();
     }
@@ -52,6 +60,7 @@ public partial class MainWindow : Window
         var currentCount = _dynamicPoolColumns.Count / 2;
         if (poolCount == currentCount) return;
 
+        CaptureColumnDisplayOrder();
         foreach (var column in _dynamicPoolColumns)
         {
             DeviceGrid.Columns.Remove(column);
@@ -75,6 +84,8 @@ public partial class MainWindow : Window
             _columnHeaders[workerColumn] = $"Worker {poolNumber}";
         }
 
+        ApplyColumnVisibility();
+        ApplyColumnDisplayOrder();
         ApplySortDescriptions();
         UpdateSortHeaders();
     }
@@ -101,6 +112,57 @@ public partial class MainWindow : Window
             ElementStyle = elementStyle
         };
     }
+
+    private void ApplyTableSettings()
+    {
+        ApplyColumnVisibility();
+    }
+
+    private void ApplyColumnVisibility()
+    {
+        foreach (var column in DeviceGrid.Columns)
+        {
+            var visible = column.SortMemberPath switch
+            {
+                nameof(DeviceRow.IpSortKey) => _viewModel.TableSettings.ShowIp,
+                nameof(DeviceRow.Status) => _viewModel.TableSettings.ShowStatus,
+                nameof(DeviceRow.Model) => _viewModel.TableSettings.ShowModel,
+                nameof(DeviceRow.Firmware) => _viewModel.TableSettings.ShowFirmware,
+                nameof(DeviceRow.Tuner) => _viewModel.TableSettings.ShowTuner,
+                nameof(DeviceRow.HashrateThs) => _viewModel.TableSettings.ShowHashrate,
+                nameof(DeviceRow.RealtimeHashrateThs) => _viewModel.TableSettings.ShowRealtimeHashrate,
+                nameof(DeviceRow.ElapsedSeconds) => _viewModel.TableSettings.ShowElapsed,
+                nameof(DeviceRow.Operation) => _viewModel.TableSettings.ShowOperation,
+                _ when column.SortMemberPath?.StartsWith("PoolUrl:", StringComparison.Ordinal) == true ||
+                       column.SortMemberPath?.StartsWith("PoolWorker:", StringComparison.Ordinal) == true => _viewModel.TableSettings.ShowPools,
+                _ => true
+            };
+            column.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private void ApplyColumnDisplayOrder()
+    {
+        var savedOrder = _viewModel.TableSettings.ColumnDisplayOrder;
+        var ordered = DeviceGrid.Columns
+            .OrderBy(column => savedOrder.TryGetValue(ColumnKey(column), out var index) ? index : int.MaxValue)
+            .ThenBy(column => column.DisplayIndex)
+            .ToArray();
+        for (var index = 0; index < ordered.Length; index++)
+            ordered[index].DisplayIndex = index;
+    }
+
+    private void MainWindow_OnClosed(object? sender, EventArgs e)
+    {
+        _viewModel.StopLiveMetricsRefresh();
+        CaptureColumnDisplayOrder();
+        DeviceTablePreferencesStore.Save(_viewModel.TableSettings);
+    }
+
+    private void CaptureColumnDisplayOrder() => _viewModel.TableSettings.ColumnDisplayOrder = DeviceGrid.Columns
+        .ToDictionary(ColumnKey, column => column.DisplayIndex, StringComparer.Ordinal);
+
+    private static string ColumnKey(DataGridColumn column) => column.SortMemberPath ?? column.Header?.ToString() ?? "";
 
     private void DeviceGrid_OnSorting(object sender, DataGridSortingEventArgs e)
     {
@@ -165,6 +227,9 @@ public partial class MainWindow : Window
             if (field == nameof(DeviceRow.Model)) return CompareText(left.Model, right.Model);
             if (field == nameof(DeviceRow.Firmware)) return CompareText(left.Firmware, right.Firmware);
             if (field == nameof(DeviceRow.Tuner)) return CompareText(left.Tuner, right.Tuner);
+            if (field == nameof(DeviceRow.HashrateThs)) return CompareNullable(left.Snapshot.HashrateThs, right.Snapshot.HashrateThs);
+            if (field == nameof(DeviceRow.RealtimeHashrateThs)) return CompareNullable(left.RealtimeHashrateThs, right.RealtimeHashrateThs);
+            if (field == nameof(DeviceRow.ElapsedSeconds)) return CompareNullable(left.Snapshot.ElapsedSeconds, right.Snapshot.ElapsedSeconds);
             if (field == nameof(DeviceRow.Status)) return CompareText(left.Status, right.Status);
             if (field == nameof(DeviceRow.Operation)) return CompareText(left.Operation, right.Operation);
             if (field.StartsWith("PoolUrl:", StringComparison.Ordinal) &&
@@ -185,6 +250,9 @@ public partial class MainWindow : Window
 
         private static int CompareText(string left, string right) =>
             StringComparer.CurrentCultureIgnoreCase.Compare(left, right);
+
+        private static int CompareNullable<T>(T? left, T? right) where T : struct, IComparable<T> =>
+            Nullable.Compare(left, right);
     }
 
     private void UpdateSortHeaders()
@@ -210,10 +278,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private void DeviceGrid_OnSelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        _viewModel.UpdateGridSelection(
-            e.AddedItems.OfType<DeviceRow>(),
-            e.RemovedItems.OfType<DeviceRow>());
+    private void DeviceGrid_OnSelectionChanged(object sender, SelectionChangedEventArgs e) => SyncGridSelection();
+
+    private void DeviceGrid_OnSelectedCellsChanged(object sender, SelectedCellsChangedEventArgs e) => SyncGridSelection();
+
+    private void SyncGridSelection() => _viewModel.ReplaceGridSelection(
+        DeviceGrid.SelectedItems.OfType<DeviceRow>()
+            .Concat(DeviceGrid.SelectedCells.Select(cell => cell.Item).OfType<DeviceRow>())
+            .Distinct());
 
     private void DeviceGrid_OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
