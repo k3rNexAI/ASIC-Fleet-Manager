@@ -35,7 +35,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
                        FirstString(root, "bosVersion", "current") ??
                        FirstString(root, "bos_version", "version") ??
                        FirstString(root, "version") ?? "—";
-        var model = FirstString(root, "model") ?? FirstString(root, "hardware_model") ?? "Неизвестная модель";
+        var model = BraiinsMinerDetailsParser.ReadModel(root) ?? "Неизвестная модель";
         var supported = ReadTunerTypes(constraints?.RootElement);
         var current = ReadCurrentTuner(configuration?.RootElement);
         var poolGroups = BraiinsPoolGroupsParser.Parse(pools?.RootElement);

@@ -8,7 +8,7 @@
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" MinHeight="190" />
       <RowDefinition Height="Auto" />
-      <RowDefinition Height="2*" MinHeight="240" />
+      <RowDefinition Height="4*" MinHeight="240" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
@@ -42,13 +42,16 @@
           <DataGrid x:Name="RangeGrid" Grid.Row="1" ItemsSource="{Binding ScanRanges, Mode=OneWay}" SelectedItem="{Binding SelectedRange, Mode=TwoWay}"
                     AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
                     HeadersVisibility="None" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Single"
-                    RowHeight="22" FontSize="10" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True"
+                    FontSize="10" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True"
                     ScrollViewer.IsDeferredScrollingEnabled="False" RequestBringIntoView="RangeGrid_OnRequestBringIntoView"
                     Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0">
             <DataGrid.Resources>
-              <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
-              <Style TargetType="DataGridCell"><Setter Property="Padding" Value="1,0"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+              <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+              <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="Padding" Value="2"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
             </DataGrid.Resources>
+            <DataGrid.RowStyle>
+              <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="MinHeight" Value="0"/></Style>
+            </DataGrid.RowStyle>
             <DataGrid.Columns>
               <DataGridCheckBoxColumn Binding="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" Width="26" />
               <DataGridTextColumn Binding="{Binding Label, UpdateSourceTrigger=PropertyChanged}" Width="62" />
@@ -121,8 +124,11 @@
               MouseDoubleClick="DeviceGrid_OnMouseDoubleClick" Sorting="DeviceGrid_OnSorting" CanUserSortColumns="True" CanUserReorderColumns="True"
               ClipboardCopyMode="ExcludeHeader" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
               Background="White" Foreground="{StaticResource TextBrush}">
+      <DataGrid.RowStyle>
+        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="MinHeight" Value="0"/></Style>
+      </DataGrid.RowStyle>
       <DataGrid.Resources>
-        <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+        <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="TextAlignment" Value="Center"/></Style>
       </DataGrid.Resources>
       <DataGrid.Columns>
         <DataGridTextColumn Header="IP" SortMemberPath="IpSortKey" Binding="{Binding Ip, Mode=OneWay}" Width="115" />
@@ -132,12 +138,12 @@
         <DataGridTextColumn Header="Tuner" SortMemberPath="Tuner" Binding="{Binding Tuner, Mode=OneWay}" Width="85" />
         <DataGridTextColumn Header="Hashrate 5m (TH/s)" SortMemberPath="HashrateThs" Binding="{Binding Hashrate, Mode=OneWay}" Width="145">
           <DataGridTextColumn.ElementStyle>
-            <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{Binding HashrateForeground, Mode=OneWay}" /></Style>
+            <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{Binding HashrateForeground, Mode=OneWay}" /></Style>
           </DataGridTextColumn.ElementStyle>
         </DataGridTextColumn>
         <DataGridTextColumn Header="Real-time (TH/s)" SortMemberPath="RealtimeHashrateThs" Binding="{Binding RealtimeHashrate, Mode=OneWay}" Width="135">
           <DataGridTextColumn.ElementStyle>
-            <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{Binding RealtimeHashrateForeground, Mode=OneWay}" /></Style>
+            <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{Binding RealtimeHashrateForeground, Mode=OneWay}" /></Style>
           </DataGridTextColumn.ElementStyle>
         </DataGridTextColumn>
         <DataGridTextColumn Header="Elapsed" SortMemberPath="ElapsedSeconds" Binding="{Binding Elapsed, Mode=OneWay}" Width="120" />

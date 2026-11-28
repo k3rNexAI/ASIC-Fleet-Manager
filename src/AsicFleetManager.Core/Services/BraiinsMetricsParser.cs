@@ -23,14 +23,12 @@ public static class BraiinsMetricsParser
     public static double? ReadRealtimeHashrateThs(JsonElement? statistics) => ReadWindowThs(statistics, "last_5s");
 
     /// <summary>
-    /// Возвращает время работы bosminer в секундах. Если firmware не сообщает его,
-    /// используется uptime системы. Явный bosminer_uptime_s=0 означает, что bosminer не запущен.
+    /// Возвращает время работы системы ASIC в секундах из system_uptime_s.
+    /// Поддерживает legacy system_uptime; uptime bosminer намеренно не используется.
     /// </summary>
     public static long? ReadElapsedSeconds(JsonElement? details)
     {
         if (details is not { ValueKind: JsonValueKind.Object } root) return null;
-        if (TryGetProperty(root, out var minerUptime, "bosminer_uptime_s", "bosminerUptimeS") && TryReadInt64(minerUptime, out var minerSeconds))
-            return Math.Max(0, minerSeconds);
         if (TryGetProperty(root, out var systemUptime, "system_uptime_s", "systemUptimeS", "system_uptime", "systemUptime") && TryReadInt64(systemUptime, out var systemSeconds))
             return Math.Max(0, systemSeconds);
         return null;

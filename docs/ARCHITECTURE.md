@@ -13,7 +13,8 @@
 - Чтение майнера: `GET /api/v1/miner/details`.
 - Hashrate: `GET /api/v1/miner/stats`; `miner_stats.real_hashrate.last_5m.gigahash_per_second` конвертируется в TH/s, а `last_5s` выводится отдельным real-time значением. Таблица повторно запрашивает статистику онлайн-устройств каждые 10 секунд с ограничением восьми одновременных запросов.
 - При каждом новом live-ответе `DeviceRow` сравнивает оба хешрейта с предыдущим значением: повышение отображается зелёным, снижение — красным, отсутствие изменения/начального сравнения сохраняет стандартный цвет.
-- Elapsed: `bosminer_uptime_s` из miner details; если поле отсутствует, используется `system_uptime_s`. Явный нулевой uptime bosminer не заменяется uptime системы.
+- Elapsed: `system_uptime_s` из miner details; поддерживается legacy `system_uptime`. Поля `bosminer_uptime_s` не используются, чтобы отображаемое время соответствовало uptime операционной системы ASIC.
+- Модель ASIC берётся из актуального строкового поля `miner_identity.miner_model`; если его нет, парсер поддерживает `miner_identity.name`, `miner_identity.model` и legacy-поля верхнего уровня. Snake_case и camelCase имена полей нормализуются.
 - Чтение возможностей: `GET /api/v1/configuration/constraints`; continuous tuner определяется через `tuner_constraints.tuner_types`.
 - Чтение конфигурации: `GET /api/v1/configuration/miner`; текущий тип — `tuner.tuner_type`.
 - Задать тип: `PUT /api/v1/performance/tuner-type` с JSON `{ "tuner_type": 2 }` для CONTINUOUS или `1` для NORMAL. Успешный ответ содержит выбранный tuner_type. `save_action` в REST схеме устарел и игнорируется.
@@ -22,8 +23,8 @@
 - Список pool groups в batch PUT полностью заменяет существующие группы, поэтому для обычного назначения профиля он не используется.
 - Три строки редактора формируют до трёх endpoint-ов. В каждой записи `user` индивидуален для ASIC: к введённому worker prefix без дополнительной точки добавляются третий и четвёртый октеты адреса в формате `XxY`. Таблица инвентаря создаёт отдельные `Pool N` / `Worker N` колонки для всех найденных пулов из всех pool groups; пароли API не возвращает.
 - Команда копирования пулов берёт URL и worker с одного выбранного онлайн ASIC, снимает распознанный IP-суффикс worker-а и очищает поля пароля: API секреты не возвращает.
-- Таблица позволяет выбирать ячейки/строки и копировать значения через `Ctrl+C` без заголовков, перетаскивать столбцы и прокручивать их по горизонтали. Настройки видимости обычных столбцов и отдельно URL пулов/worker-ов, font size 8–20, точности TH/s, формата Elapsed и порядка столбцов сохраняются в `%LOCALAPPDATA%/ASIC Fleet Manager/device-table.json`; старое поле `showPools` мигрирует в оба новых флага, учётные данные туда не попадают.
-- Один чекбокс «Выбрать все диапазоны» синхронно включает/отключает все записи для следующего сканирования; добавление/удаление отдельных сетей выполняется вручную. Панель списка использует долю свободной высоты и пиксельную прокрутку; автопрокрутка строки, выбранной мышью, подавляется, а клавиатурная навигация сохраняется.
+- Таблица позволяет выбирать ячейки/строки и копировать значения через `Ctrl+C` без заголовков, перетаскивать столбцы и прокручивать их по горизонтали. Высота строк изменяется вместе с font size 8–20; текст кнопок, заголовков и ячеек центрируется. Настройки видимости обычных столбцов и отдельно URL пулов/worker-ов, font size, точности TH/s, формата Elapsed и порядка столбцов сохраняются в `%LOCALAPPDATA%/ASIC Fleet Manager/device-table.json`; старое поле `showPools` мигрирует в оба новых флага, учётные данные туда не попадают.
+- Один чекбокс «Выбрать все диапазоны» синхронно включает/отключает все записи для следующего сканирования; добавление/удаление отдельных сетей выполняется вручную. Строки диапазонов сохраняют шрифт 10, имеют компактный отступ 2 px и высоту по содержимому. Результирующая таблица получает большую долю свободной высоты, её верхняя граница поднимается примерно на две строки; список диапазонов прокручивается пиксельно, автопрокрутка выбранной извне строки подавляется, а клавиатурная навигация сохраняется.
 - Диапазоны и scan options (ручная параллельность 1–512, timeout, Only Success, monitoring switch) хранятся отдельно в `%LOCALAPPDATA%/ASIC Fleet Manager/application-settings.json`; при выключенном мониторинге запланированные API-опросы пропускаются и `last_5s` остаётся на последнем полученном значении. Пароли и токены не сохраняются.
 - Главный экран использует вкладки «Пулы», «Target», «Тюнер» и «Охлаждение». Управление тюнером реализовано; Target/охлаждение отображают явное сообщение о том, что write API пока не подключён.
 
@@ -49,6 +50,7 @@ BOS 26.11 Public API добавляет выбор tuner type. Клиент не
 - Braiins OS 26.11 release notes: https://academy.braiins.com/braiins-os/whats-new
 - Continuous Tuner и взаимодействие с DPS: https://academy.braiins.com/braiins-os/continuous-tuning
 - Braiins Public REST OpenAPI: https://developer.braiins-os.com/latest/openapi.html
+- Официальная protobuf-схема miner details (`miner_identity.miner_model` и system uptime): https://github.com/braiins/bos-plus-api/blob/main/proto/bos/v1/miner.proto
 - Официальные protobuf pool contract: https://github.com/braiins/bos-plus-api/blob/main/proto/bos/v1/pool.proto
 - Официальные protobuf tuner/performance contract: https://github.com/braiins/bos-plus-api/blob/main/proto/bos/v1/performance.proto
 - Версии Public API ↔ Braiins OS: https://github.com/braiins/bos-plus-api

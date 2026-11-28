@@ -94,6 +94,7 @@ public partial class MainWindow : Window
         };
         var elementStyle = new Style(typeof(TextBlock));
         elementStyle.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.NoWrap));
+        elementStyle.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Center));
         elementStyle.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
         elementStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(bindingPath) { Mode = BindingMode.OneWay }));
 
@@ -110,8 +111,12 @@ public partial class MainWindow : Window
     private void ApplyTableSettings()
     {
         DeviceGrid.FontSize = _viewModel.TableSettings.FontSize;
+        DeviceGrid.RowHeight = RowHeightForFontSize(DeviceGrid.FontSize);
+        RangeGrid.RowHeight = RowHeightForFontSize(RangeGrid.FontSize);
         ApplyColumnVisibility();
     }
+
+    private static double RowHeightForFontSize(double fontSize) => Math.Ceiling(fontSize * 1.35 + 4);
 
     private void ApplyColumnVisibility()
     {
@@ -268,6 +273,7 @@ public partial class MainWindow : Window
             column.Header = new TextBlock
             {
                 Text = $"{label} {marker}",
+                TextAlignment = TextAlignment.Center,
                 ToolTip = $"Приоритет сортировки: {priority + 1}. Для добавления ещё одного поля удерживайте Shift и нажмите на заголовок."
             };
         }

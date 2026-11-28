@@ -25,6 +25,15 @@ Assert(mixedRanges.Count == 3, "Полные hyphen-диапазоны и сок
 var lastIpv4 = IpAddressParser.ParseMany("255.255.255.255/32");
 Assert(lastIpv4.Count == 1 && lastIpv4[0].ToString() == "255.255.255.255", "Граничный IPv4 /32 должен завершаться без переполнения.");
 
+const string minerDetailsJson = """{"miner_identity":{"brand":"MINER_BRAND_ANTMINER","model":"MINER_MODEL_UNSPECIFIED","name":"Antminer S19","miner_model":"Antminer S19 XP"}}""";
+using var minerDetailsDocument = JsonDocument.Parse(minerDetailsJson);
+Assert(BraiinsMinerDetailsParser.ReadModel(minerDetailsDocument.RootElement) == "Antminer S19 XP",
+    "Модель должна читаться из актуального поля miner_identity.miner_model, а не только из корня ответа.");
+const string camelCaseMinerDetailsJson = """{"minerIdentity":{"minerModel":"Whatsminer M30S"}}""";
+using var camelCaseMinerDetailsDocument = JsonDocument.Parse(camelCaseMinerDetailsJson);
+Assert(BraiinsMinerDetailsParser.ReadModel(camelCaseMinerDetailsDocument.RootElement) == "Whatsminer M30S",
+    "Парсер модели должен принимать camelCase JSON-поля.");
+
 var worker = PoolWorkerNaming.Build("ExpAP.05x", IPAddress.Parse("10.1.10.34"));
 Assert(worker == "ExpAP.05x10x34", "К базовой части worker должны добавляться третий и четвёртый октеты ASIC в формате XxY без точки.");
 Assert(PoolWorkerNaming.RemoveAddressSuffix(worker, IPAddress.Parse("10.1.10.34")) == "ExpAP.05x" &&
@@ -57,16 +66,24 @@ Assert(BraiinsMetricsParser.ReadHashrateThs(camelCaseStatsDocument.RootElement) 
     "Parser must accept camelCase properties but only consume the explicit documented last_5s realtime window.");
 const string uptimeJson = """{"bosminer_uptime_s":3601,"system_uptime_s":7200}""";
 using var uptimeDocument = JsonDocument.Parse(uptimeJson);
-Assert(BraiinsMetricsParser.ReadElapsedSeconds(uptimeDocument.RootElement) == 3601,
-    "Elapsed must prefer bosminer uptime over system uptime.");
+Assert(BraiinsMetricsParser.ReadElapsedSeconds(uptimeDocument.RootElement) == 7200,
+    "Elapsed must prefer system uptime over bosminer uptime.");
 const string fallbackUptimeJson = """{"system_uptime_s":7200}""";
 using var fallbackUptimeDocument = JsonDocument.Parse(fallbackUptimeJson);
 Assert(BraiinsMetricsParser.ReadElapsedSeconds(fallbackUptimeDocument.RootElement) == 7200,
-    "System uptime must be used when bosminer uptime is not returned.");
+    "System uptime must be read from system_uptime_s.");
 const string zeroUptimeJson = """{"bosminer_uptime_s":0,"system_uptime_s":7200}""";
 using var zeroUptimeDocument = JsonDocument.Parse(zeroUptimeJson);
-Assert(BraiinsMetricsParser.ReadElapsedSeconds(zeroUptimeDocument.RootElement) == 0,
-    "An explicit zero bosminer uptime must not fall back to system uptime.");
+Assert(BraiinsMetricsParser.ReadElapsedSeconds(zeroUptimeDocument.RootElement) == 7200,
+    "A zero bosminer uptime must not override the system uptime.");
+const string legacySystemUptimeJson = """{"system_uptime":1800}""";
+using var legacySystemUptimeDocument = JsonDocument.Parse(legacySystemUptimeJson);
+Assert(BraiinsMetricsParser.ReadElapsedSeconds(legacySystemUptimeDocument.RootElement) == 1800,
+    "The legacy system_uptime field must remain supported.");
+const string bosminerOnlyUptimeJson = """{"bosminer_uptime_s":3601}""";
+using var bosminerOnlyUptimeDocument = JsonDocument.Parse(bosminerOnlyUptimeJson);
+Assert(BraiinsMetricsParser.ReadElapsedSeconds(bosminerOnlyUptimeDocument.RootElement) is null,
+    "Elapsed must not fall back to bosminer uptime when system uptime is absent.");
 
 try
 {
@@ -79,6 +96,7 @@ catch (FormatException)
 }
 
 var repositoryRoot = FindRepositoryRoot();
+var appXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "App.xaml"));
 var mainWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml"));
 var mainWindowCodeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml.cs"));
 var batchConfirmationXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "BatchConfirmationWindow.xaml"));
@@ -134,9 +152,10 @@ Assert(mainWindowXaml.Contains("AreAllRangesEnabled", StringComparison.Ordinal) 
        !mainViewModelSource.Contains("AutoImport", StringComparison.Ordinal) &&
        !mainViewModelSource.Contains("NetworkInterface", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("HeadersVisibility=\"None\"", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("RowHeight=\"22\"", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("FontSize=\"10\"", StringComparison.Ordinal),
-    "Диапазоны должны управляться одним чекбоксом, быть компактными, а автоимпорт полностью отсутствовать в интерфейсе и ViewModel.");
+       mainWindowXaml.Contains("FontSize=\"10\"", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("RangeGrid.RowHeight = RowHeightForFontSize(RangeGrid.FontSize)", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("RangeGrid.FontSize", StringComparison.Ordinal),
+    "Диапазоны должны управляться одним чекбоксом, сохранять компактный шрифт с высотой строк по содержимому, а автоимпорт полностью отсутствовать.");
 Assert(mainWindowXaml.Contains("Header=\"Пулы\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Header=\"Target\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Header=\"Тюнер\"", StringComparison.Ordinal) &&
@@ -200,8 +219,18 @@ Assert(mainWindowXaml.Contains("VirtualizingPanel.ScrollUnit=\"Pixel\"", StringC
        mainWindowXaml.Contains("RequestBringIntoView=\"RangeGrid_OnRequestBringIntoView\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("!RangeGrid.IsKeyboardFocusWithin", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("<RowDefinition Height=\"*\" MinHeight=\"190\" />", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("<RowDefinition Height=\"2*\" MinHeight=\"240\" />", StringComparison.Ordinal),
-    "Диапазоны должны использовать пиксельную прокрутку, увеличенную star-высоту и подавление мышиного автопрыжка без нарушения клавиатурной навигации.");
+       mainWindowXaml.Contains("<RowDefinition Height=\"4*\" MinHeight=\"240\" />", StringComparison.Ordinal),
+    "Список диапазонов должен оставаться компактным, а таблица результатов сканирования — занимать увеличенную долю высоты.");
+Assert(appXaml.Contains("<Style TargetType=\"Button\">", StringComparison.Ordinal) &&
+       appXaml.Contains("<Style TargetType=\"DataGridCell\">", StringComparison.Ordinal) &&
+       appXaml.Contains("<Setter Property=\"HorizontalContentAlignment\" Value=\"Center\" />", StringComparison.Ordinal) &&
+       appXaml.Contains("<Setter Property=\"VerticalContentAlignment\" Value=\"Center\" />", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("DeviceGrid.RowHeight = RowHeightForFontSize(DeviceGrid.FontSize)", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("Math.Ceiling(fontSize * 1.35 + 4)", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("TextBlock.TextAlignmentProperty, TextAlignment.Center", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Property=\"TextAlignment\" Value=\"Center\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Property=\"Padding\" Value=\"2\"", StringComparison.Ordinal),
+    "Текст кнопок и таблиц должен центрироваться, высота device-строк меняться вслед за шрифтом, а у диапазонов должны быть компактные отступы.");
 Assert(batchConfirmationXaml.Contains("Content=\"Отмена\"", StringComparison.Ordinal) &&
        batchConfirmationXaml.Contains("Content=\"Продолжить\" Height=\"30\"", StringComparison.Ordinal) &&
        batchConfirmationXaml.Contains("Content=\"Отмена\" IsCancel=\"True\" IsDefault=\"True\" Height=\"30\"", StringComparison.Ordinal) &&
@@ -210,13 +239,14 @@ Assert(batchConfirmationXaml.Contains("Content=\"Отмена\"", StringComparis
     "Кнопки диалога должны быть одинаковой высоты, а ширина — определяться текстом и отступами.");
 
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
+Console.WriteLine("PASS: Braiins miner details model extraction from nested miner_identity.miner_model and camelCase payloads.");
 Console.WriteLine("PASS: per-miner worker suffix format (ExpAP.05x + 10.1.10.34 -> ExpAP.05x10x34).");
 Console.WriteLine("PASS: Braiins pool response parser (official top-level array and wrapped model).");
 Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay mode.");
 Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedicated button.");
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
-Console.WriteLine("PASS: Braiins 5m and last_5s hashrate parsing/conversion to TH/s; elapsed uptime fallback and explicit zero.");
+Console.WriteLine("PASS: Braiins 5m and last_5s hashrate parsing/conversion to TH/s; system uptime priority, legacy field, and no bosminer fallback.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
