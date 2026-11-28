@@ -24,7 +24,6 @@ public sealed class DeviceRow : INotifyPropertyChanged
     public string Model => Snapshot.Model;
     public string Firmware => Snapshot.FirmwareVersion;
     public string Tuner => Snapshot.CurrentTuner == TunerType.Unknown ? "Неизвестно" : Snapshot.CurrentTuner.ToString();
-    public string Pools => Snapshot.PoolGroupName ?? "Не найдена";
     public string Status => Snapshot.Error is null ? Snapshot.Status : $"Ошибка: {Snapshot.Error}";
     public bool SupportsContinuous => Snapshot.SupportsContinuousTuner;
     public string Operation { get => _operation; set { _operation = value; OnPropertyChanged(); } }
@@ -48,13 +47,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _username = "root";
     private string _password = "";
     private string _status = "Добавьте диапазон или импортируйте локальную сеть, затем нажмите Scan.";
-    private string _poolProfileName = "";
-    private string _primaryUrl = "";
-    private string _primaryWorker = "";
-    private string _primaryPassword = "";
-    private string _backupUrl = "";
-    private string _backupWorker = "";
-    private string _backupPassword = "";
+    private string _pool1Url = "";
+    private string _pool1WorkerPrefix = "";
+    private string _pool1Password = "";
+    private string _pool2Url = "";
+    private string _pool2WorkerPrefix = "";
+    private string _pool2Password = "";
+    private string _pool3Url = "";
+    private string _pool3WorkerPrefix = "";
+    private string _pool3Password = "";
     private ScanRangeEntry? _selectedRange;
     private TunerType _selectedTuner = TunerType.Continuous;
     private int _completed;
@@ -81,13 +82,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Username { get => _username; set => Set(ref _username, value); }
     public string Password { get => _password; set => Set(ref _password, value); }
     public string Status { get => _status; set => Set(ref _status, value); }
-    public string PoolProfileName { get => _poolProfileName; set => Set(ref _poolProfileName, value); }
-    public string PrimaryUrl { get => _primaryUrl; set => Set(ref _primaryUrl, value); }
-    public string PrimaryWorker { get => _primaryWorker; set => Set(ref _primaryWorker, value); }
-    public string PrimaryPassword { get => _primaryPassword; set => Set(ref _primaryPassword, value); }
-    public string BackupUrl { get => _backupUrl; set => Set(ref _backupUrl, value); }
-    public string BackupWorker { get => _backupWorker; set => Set(ref _backupWorker, value); }
-    public string BackupPassword { get => _backupPassword; set => Set(ref _backupPassword, value); }
+    public string Pool1Url { get => _pool1Url; set => Set(ref _pool1Url, value); }
+    public string Pool1WorkerPrefix { get => _pool1WorkerPrefix; set => Set(ref _pool1WorkerPrefix, value); }
+    public string Pool1Password { get => _pool1Password; set => Set(ref _pool1Password, value); }
+    public string Pool2Url { get => _pool2Url; set => Set(ref _pool2Url, value); }
+    public string Pool2WorkerPrefix { get => _pool2WorkerPrefix; set => Set(ref _pool2WorkerPrefix, value); }
+    public string Pool2Password { get => _pool2Password; set => Set(ref _pool2Password, value); }
+    public string Pool3Url { get => _pool3Url; set => Set(ref _pool3Url, value); }
+    public string Pool3WorkerPrefix { get => _pool3WorkerPrefix; set => Set(ref _pool3WorkerPrefix, value); }
+    public string Pool3Password { get => _pool3Password; set => Set(ref _pool3Password, value); }
     public ScanRangeEntry? SelectedRange { get => _selectedRange; set => Set(ref _selectedRange, value); }
     public TunerType SelectedTuner { get => _selectedTuner; set => Set(ref _selectedTuner, value); }
     public int Completed { get => _completed; private set => Set(ref _completed, value); }
@@ -408,28 +411,35 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         var targets = SelectedDevices();
         if (targets.Count == 0) { Status = "Выберите онлайн-устройства в таблице (Ctrl/Shift) для операции."; return; }
-        if (!Uri.TryCreate(PrimaryUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(PrimaryWorker))
-        { Status = "У основного пула проверьте URL и worker."; return; }
+        var poolInputs = new[]
+        {
+            (Label: "Пул 1 · основной", Url: Pool1Url.Trim(), WorkerPrefix: Pool1WorkerPrefix.Trim(), Password: Pool1Password),
+            (Label: "Пул 2", Url: Pool2Url.Trim(), WorkerPrefix: Pool2WorkerPrefix.Trim(), Password: Pool2Password),
+            (Label: "Пул 3", Url: Pool3Url.Trim(), WorkerPrefix: Pool3WorkerPrefix.Trim(), Password: Pool3Password)
+        };
+        if (string.IsNullOrWhiteSpace(poolInputs[0].Url) || string.IsNullOrWhiteSpace(poolInputs[0].WorkerPrefix))
+        { Status = "Для основного пула укажите адрес и базовую часть worker."; return; }
+        if (poolInputs.Any(pool => string.IsNullOrWhiteSpace(pool.Url) != string.IsNullOrWhiteSpace(pool.WorkerPrefix)))
+        { Status = "Для каждого заполненного пула укажите и адрес, и базовую часть worker."; return; }
+        var configuredPools = poolInputs.Where(pool => !string.IsNullOrWhiteSpace(pool.Url)).ToArray();
+        if (configuredPools.Any(pool => !Uri.TryCreate(pool.Url, UriKind.Absolute, out _)))
+        { Status = "Проверьте адреса пулов: ожидается полный Stratum URL."; return; }
 
-        var backupUrls = BackupUrl.Split(new[] { '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(url => url.Trim()).Where(url => url.Length > 0).ToArray();
-        if (backupUrls.Length > 0 && string.IsNullOrWhiteSpace(BackupWorker))
-        { Status = "Для резервных пулов укажите worker."; return; }
-        if (backupUrls.Any(url => !Uri.TryCreate(url, UriKind.Absolute, out _)))
-        { Status = "Проверьте URL резервных пулов."; return; }
-        var backups = backupUrls.Select((url, index) =>
-            new PoolEndpoint($"Резервный {index + 1}", url, BackupWorker.Trim(), BackupPassword)).ToArray();
-        var profile = new PoolProfile(PoolProfileName.Trim(), new PoolEndpoint("Основной", PrimaryUrl.Trim(), PrimaryWorker.Trim(), PrimaryPassword), backups);
         var preview = $"ПРЕДПРОСМОТР · Назначение пулов\n\nУстройств: {targets.Count}\n" +
-                      string.Join("\n", targets.Select(d => $"• {d.Ip} — текущая группа: {d.Pools}")) +
-                      (string.IsNullOrWhiteSpace(profile.Name) ? "" : $"\nНовое название группы: {profile.Name}") +
-                      $"\n\nОсновной: {profile.Primary.Url}\nWorker: {profile.Primary.Worker}" +
-                      (backups.Length > 0 ? $"\nРезервные:\n{string.Join("\n", backups.Select((pool, index) => $"{index + 1}. {pool.Url}"))}\nWorker: {backups[0].Worker}" : "") +
-                      "\n\nБудет обновлена единственная существующая группа; если групп 0 или больше 1, устройство будет пропущено. Пустые поля пароля отправляются как пустая строка. Список передаётся в заданном порядке, но Public API не документирует гарантированный failover/приоритет. Проверка выполняется повторным чтением. Продолжить?";
+                      string.Join("\n\n", targets.Select(device =>
+                          $"{device.Ip}:\n" + string.Join("\n", configuredPools.Select(pool =>
+                              $"{pool.Label}: {pool.Url} · worker {PoolWorkerNaming.Build(pool.WorkerPrefix, device.Snapshot.Address)}")))) +
+                      "\n\nБудет обновлена единственная существующая группа; если групп 0 или больше 1, устройство будет пропущено. Название существующей группы не меняется. Пароли не показываются в предпросмотре. Порядок пулов передаётся API, но сам по себе не гарантирует failover. Проверка выполняется повторным чтением URL/worker. Продолжить?";
         if (ConfirmBatch?.Invoke(preview) != true) { Status = "Операция отменена."; return; }
 
         await RunBatchAsync(targets, async row =>
         {
+            var endpoints = configuredPools.Select(pool => new PoolEndpoint(
+                pool.Label,
+                pool.Url,
+                PoolWorkerNaming.Build(pool.WorkerPrefix, row.Snapshot.Address),
+                pool.Password)).ToArray();
+            var profile = new PoolProfile("", endpoints[0], endpoints.Skip(1).ToArray());
             var result = await _api.ApplyPoolProfileAsync(IPAddress.Parse(row.Ip), CurrentCredentials(), profile, CancellationToken.None);
             row.Operation = result.Success ? "Пулы подтверждены" : result.Message;
             return result;

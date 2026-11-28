@@ -22,6 +22,7 @@
           <Button Content="Автоимпорт" Command="{Binding AutoImportRangesCommand}" />
           <Button Content="Scan" Width="90" Command="{Binding ScanCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" FontWeight="SemiBold" />
           <Button Content="Stop Scan" Command="{Binding CancelScanCommand}" IsEnabled="{Binding IsScanning, Mode=OneWay}" />
+          <Button Content="Настройки…" Click="SettingsButton_OnClick" ToolTip="Учётные данные Miner Login" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
           <TextBlock Text="Одновременно:" VerticalAlignment="Center" Margin="0,0,4,0" />
@@ -40,9 +41,9 @@
       </DockPanel>
     </Border>
 
-    <!-- IP range editor and batch configuration controls. -->
+    <!-- IP range editor and per-pool batch configuration controls. -->
     <Grid Grid.Row="1" Margin="0,0,0,8">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="330"/><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/><ColumnDefinition Width="225"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="330"/><ColumnDefinition Width="*"/><ColumnDefinition Width="225"/></Grid.ColumnDefinitions>
       <GroupBox Grid.Column="0" Header="Диапазоны сети" Margin="0,0,5,0">
         <DataGrid x:Name="RangeGrid" ItemsSource="{Binding ScanRanges, Mode=OneWay}" SelectedItem="{Binding SelectedRange, Mode=TwoWay}"
                   AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
@@ -57,37 +58,35 @@
         </DataGrid>
       </GroupBox>
 
-      <GroupBox Grid.Column="1" Header="Miner Login" Margin="5,0">
-        <StackPanel>
-          <TextBlock Text="Пользователь" Foreground="{StaticResource MutedBrush}" />
-          <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,7" />
-          <TextBlock Text="Пароль ASIC" Foreground="{StaticResource MutedBrush}" />
-          <PasswordBox x:Name="MinerPasswordBox" PasswordChanged="MinerPasswordBox_OnPasswordChanged" Margin="0,2,0,5" />
-          <TextBlock Text="Не сохраняется на диск." FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-        </StackPanel>
-      </GroupBox>
-
-      <GroupBox Grid.Column="2" Header="Pool Configuration" Margin="5,0">
+      <GroupBox Grid.Column="1" Header="Настройка пулов" Margin="5,0">
         <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="115"/><ColumnDefinition Width="*"/><ColumnDefinition Width="145"/></Grid.ColumnDefinitions>
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <TextBlock Text="Group name" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
-          <TextBox Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding PoolProfileName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Оставьте пустым, чтобы не переименовывать группу" Margin="0,2,0,3" />
-          <TextBlock Grid.Row="1" Text="Pool 1 · основной" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
-          <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PrimaryUrl, UpdateSourceTrigger=PropertyChanged}" ToolTip="Stratum URL" Margin="0,2,4,3" />
-          <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding PrimaryWorker, UpdateSourceTrigger=PropertyChanged}" ToolTip="Worker / sub-account" Margin="0,2,0,3" />
-          <TextBlock Grid.Row="2" Text="Pool 2+ · резервные" VerticalAlignment="Top" Foreground="{StaticResource MutedBrush}" Margin="0,4,4,0" />
-          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding BackupUrl, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="По одному резервному URL на строку" Margin="0,2,4,3" />
-          <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding BackupWorker, UpdateSourceTrigger=PropertyChanged}" ToolTip="Общий worker для резервов" Margin="0,2,0,3" />
-          <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center">
-            <PasswordBox x:Name="PrimaryPoolPasswordBox" Width="145" ToolTip="Пароль Pool 1" PasswordChanged="PrimaryPoolPasswordBox_OnPasswordChanged" Margin="0,2,4,0" />
-            <PasswordBox x:Name="BackupPoolPasswordBox" Width="145" ToolTip="Общий пароль резервных пулов" PasswordChanged="BackupPoolPasswordBox_OnPasswordChanged" Margin="0,2,4,0" />
-            <Button Content="Config Selected" Command="{Binding ApplyPoolsCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" Margin="0" />
-          </StackPanel>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="92"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="0.85*"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock Grid.Column="1" Text="Адрес пула" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" Margin="3,0,0,1" />
+          <TextBlock Grid.Column="2" Text="Worker / сабаккаунт" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" Margin="3,0,0,1" />
+          <TextBlock Grid.Column="3" Text="Пароль" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" Margin="3,0,0,1" />
+
+          <TextBlock Grid.Row="1" Text="Пул 1 · основной" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+          <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Pool1Url, UpdateSourceTrigger=PropertyChanged}" ToolTip="Stratum URL" Margin="2" />
+          <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Pool1WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" ToolTip="Базовая часть worker; IP-суффикс добавляется отдельно для каждого ASIC" Margin="2" />
+          <PasswordBox x:Name="Pool1PasswordBox" Grid.Row="1" Grid.Column="3" ToolTip="Пароль пула 1" PasswordChanged="Pool1PasswordBox_OnPasswordChanged" Margin="2" />
+
+          <TextBlock Grid.Row="2" Text="Пул 2" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Pool2Url, UpdateSourceTrigger=PropertyChanged}" ToolTip="Необязательный резервный Stratum URL" Margin="2" />
+          <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding Pool2WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" ToolTip="Базовая часть worker; IP-суффикс добавляется отдельно для каждого ASIC" Margin="2" />
+          <PasswordBox x:Name="Pool2PasswordBox" Grid.Row="2" Grid.Column="3" ToolTip="Пароль пула 2" PasswordChanged="Pool2PasswordBox_OnPasswordChanged" Margin="2" />
+
+          <TextBlock Grid.Row="3" Text="Пул 3" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+          <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Pool3Url, UpdateSourceTrigger=PropertyChanged}" ToolTip="Необязательный резервный Stratum URL" Margin="2" />
+          <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding Pool3WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" ToolTip="Базовая часть worker; IP-суффикс добавляется отдельно для каждого ASIC" Margin="2" />
+          <PasswordBox x:Name="Pool3PasswordBox" Grid.Row="3" Grid.Column="3" ToolTip="Пароль пула 3" PasswordChanged="Pool3PasswordBox_OnPasswordChanged" Margin="2" />
+
+          <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="К каждому worker добавляется .XxY из последних октетов IP (например, 10.1.10.34 → .10x34). Пароли не сохраняются." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="3,3,3,0" VerticalAlignment="Center" />
+          <Button Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Content="Config Selected" Command="{Binding ApplyPoolsCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" HorizontalAlignment="Right" Margin="2,3,2,0" />
         </Grid>
       </GroupBox>
 
-      <GroupBox Grid.Column="3" Header="Тюнер и статус" Margin="5,0,0,0">
+      <GroupBox Grid.Column="2" Header="Тюнер и статус" Margin="5,0,0,0">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <TextBlock Text="Новый режим" Foreground="{StaticResource MutedBrush}" />
@@ -114,7 +113,6 @@
         <DataGridTextColumn Header="Type" Binding="{Binding Model, Mode=OneWay}" Width="*" />
         <DataGridTextColumn Header="Braiins OS" Binding="{Binding Firmware, Mode=OneWay}" Width="110" />
         <DataGridTextColumn Header="Tuner" Binding="{Binding Tuner, Mode=OneWay}" Width="110" />
-        <DataGridTextColumn Header="Pool Group" Binding="{Binding Pools, Mode=OneWay}" Width="160" />
         <DataGridTextColumn Header="Operation / Result" Binding="{Binding Operation, Mode=OneWay}" Width="220" />
       </DataGrid.Columns>
     </DataGrid>

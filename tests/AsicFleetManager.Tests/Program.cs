@@ -1,3 +1,5 @@
+using System.Net;
+using AsicFleetManager.Core.Domain;
 using AsicFleetManager.Core.Services;
 
 static void Assert(bool condition, string message)
@@ -22,6 +24,9 @@ Assert(mixedRanges.Count == 3, "Полные hyphen-диапазоны и сок
 var lastIpv4 = IpAddressParser.ParseMany("255.255.255.255/32");
 Assert(lastIpv4.Count == 1 && lastIpv4[0].ToString() == "255.255.255.255", "Граничный IPv4 /32 должен завершаться без переполнения.");
 
+var worker = PoolWorkerNaming.Build("ExpAP.05x", IPAddress.Parse("10.1.10.34"));
+Assert(worker == "ExpAP.05x.10x34", "К базовой части worker должны добавляться третий и четвёртый октеты ASIC в формате .XxY.");
+
 try
 {
     IpAddressParser.ParseMany("0.0.0.0/0", maximum: 16);
@@ -34,6 +39,7 @@ catch (FormatException)
 
 var repositoryRoot = FindRepositoryRoot();
 var mainWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml"));
+var settingsWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SettingsWindow.xaml"));
 Assert(mainWindowXaml.Contains("Value=\"{Binding ProgressPercent, Mode=OneWay}\"", StringComparison.Ordinal),
     "ProgressBar должен читать ProgressPercent в режиме OneWay.");
 Assert(mainWindowXaml.Contains("{Binding ProgressPercent, Mode=OneWay, StringFormat=", StringComparison.Ordinal),
@@ -48,10 +54,22 @@ Assert(mainWindowXaml.Contains("{Binding OnlineCount, Mode=OneWay}", StringCompa
 Assert(mainWindowXaml.Contains("MouseDoubleClick=\"DeviceGrid_OnMouseDoubleClick\"", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("Header=\"Web UI\"", StringComparison.Ordinal),
     "В таблице ASIC должен быть подключён двойной клик, отдельная Web UI кнопка не нужна.");
+Assert(mainWindowXaml.Contains("SettingsButton_OnClick", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("MinerPasswordBox", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("x:Name=\"MinerPasswordBox\"", StringComparison.Ordinal),
+    "Miner Login должен находиться в отдельном окне настроек, открываемом с главного окна.");
+Assert(mainWindowXaml.Contains("Pool1Url", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Pool2Url", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Pool3Url", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("Group name", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("Header=\"Pool Group\"", StringComparison.Ordinal),
+    "Редактор должен содержать три пула и не показывать ввод/столбец названия группы.");
 
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
+Console.WriteLine("PASS: per-miner worker suffix format (example 10.1.10.34 -> .10x34).");
 Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay mode.");
 Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedicated button.");
+Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 
 static string FindRepositoryRoot()
 {

@@ -62,12 +62,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private void MinerPasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e) =>
-        _viewModel.SetPassword(MinerPasswordBox.Password);
+    private void SettingsButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        var settings = new SettingsWindow(_viewModel) { Owner = this };
+        settings.ShowDialog();
+    }
 
-    private void PrimaryPoolPasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e) =>
-        _viewModel.PrimaryPassword = PrimaryPoolPasswordBox.Password;
+    private void Pool1PasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e) =>
+        _viewModel.Pool1Password = Pool1PasswordBox.Password;
 
-    private void BackupPoolPasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e) =>
-        _viewModel.BackupPassword = BackupPoolPasswordBox.Password;
+    private void Pool2PasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e) =>
+        _viewModel.Pool2Password = Pool2PasswordBox.Password;
+
+    private void Pool3PasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e) =>
+        _viewModel.Pool3Password = Pool3PasswordBox.Password;
 }
