@@ -1,8 +1,12 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Net;
 using System.Net.Http;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using System.Windows.Data;
 using AsicFleetManager.Core.Domain;
 using AsicFleetManager.Core.Services;
 using AsicFleetManager.Infrastructure;
@@ -16,6 +20,7 @@ public sealed class DeviceRow : INotifyPropertyChanged
 
     public required MinerSnapshot Snapshot { get; init; }
     public string Ip => Snapshot.Host;
+    public uint IpSortKey => ToSortableIpv4(Snapshot.Address);
     public string Model => Snapshot.Model;
     public string Firmware => Snapshot.FirmwareVersion;
     public string Tuner => Snapshot.CurrentTuner == TunerType.Unknown ? "Неизвестно" : Snapshot.CurrentTuner.ToString();
@@ -26,16 +31,23 @@ public sealed class DeviceRow : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new(propertyName));
+
+    private static uint ToSortableIpv4(IPAddress address)
+    {
+        var bytes = address.GetAddressBytes();
+        return ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
+    }
 }
 
-/// <summary>Экран сканирования и массовых действий; секреты не сохраняются в настройках/логах.</summary>
+/// <summary>Сканирование и пакетное управление ASIC через Braiins Public REST API.</summary>
 public sealed class MainViewModel : INotifyPropertyChanged
 {
     private readonly IMinerApiClient _api = new BraiinsRestApiClient();
     private readonly HashSet<DeviceRow> _gridSelection = [];
+    private CancellationTokenSource? _scanCancellation;
     private string _username = "root";
     private string _password = "";
-    private string _status = "Добавьте IP-диапазон и выполните сканирование доступной локальной сети.";
+    private string _status = "Добавьте диапазон или импортируйте локальную сеть, затем нажмите Scan.";
     private string _poolProfileName = "";
     private string _primaryUrl = "";
     private string _primaryWorker = "";
@@ -49,10 +61,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _total;
     private int _onlineCount;
     private int _selectedCount;
+    private int _scanConcurrency = 32;
+    private int _probeTimeoutSeconds = 5;
+    private double _progressPercent;
+    private bool _isScanning;
+    private bool _onlySuccess = true;
 
     public ObservableCollection<ScanRangeEntry> ScanRanges { get; } = [];
     public ObservableCollection<DeviceRow> Devices { get; } = [];
+    public ICollectionView DeviceView { get; }
     public IReadOnlyList<TunerType> TunerChoices { get; } = [TunerType.Continuous, TunerType.Normal];
+    public IReadOnlyList<int> ScanConcurrencyChoices { get; } = [8, 16, 32, 64];
+    public IReadOnlyList<int> ProbeTimeoutChoices { get; } = [3, 5, 7, 10, 15];
     public Func<string, bool>? ConfirmBatch { get; set; }
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? RequestSelectAllGrid;
@@ -70,36 +90,87 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string BackupPassword { get => _backupPassword; set => Set(ref _backupPassword, value); }
     public ScanRangeEntry? SelectedRange { get => _selectedRange; set => Set(ref _selectedRange, value); }
     public TunerType SelectedTuner { get => _selectedTuner; set => Set(ref _selectedTuner, value); }
-    public int Completed { get => _completed; set => Set(ref _completed, value); }
-    public int Total { get => _total; set => Set(ref _total, value); }
-    public int OnlineCount { get => _onlineCount; set => Set(ref _onlineCount, value); }
-    public int SelectedCount { get => _selectedCount; set => Set(ref _selectedCount, value); }
+    public int Completed { get => _completed; private set => Set(ref _completed, value); }
+    public int Total { get => _total; private set => Set(ref _total, value); }
+    public int OnlineCount { get => _onlineCount; private set => Set(ref _onlineCount, value); }
+    public int SelectedCount { get => _selectedCount; private set => Set(ref _selectedCount, value); }
+    public double ProgressPercent { get => _progressPercent; private set => Set(ref _progressPercent, value); }
+    public bool IsScanning
+    {
+        get => _isScanning;
+        private set
+        {
+            if (_isScanning == value) return;
+            _isScanning = value;
+            PropertyChanged?.Invoke(this, new(nameof(IsScanning)));
+            ScanCommand.NotifyCanExecuteChanged();
+            CancelScanCommand.NotifyCanExecuteChanged();
+            ApplyTunerCommand.NotifyCanExecuteChanged();
+            ApplyPoolsCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    public bool OnlySuccess
+    {
+        get => _onlySuccess;
+        set
+        {
+            if (_onlySuccess == value) return;
+            _onlySuccess = value;
+            PropertyChanged?.Invoke(this, new(nameof(OnlySuccess)));
+            DeviceView.Refresh();
+        }
+    }
+
+    public int ScanConcurrency
+    {
+        get => _scanConcurrency;
+        set => Set(ref _scanConcurrency, ScanConcurrencyChoices.Contains(value) ? value : 32);
+    }
+
+    public int ProbeTimeoutSeconds
+    {
+        get => _probeTimeoutSeconds;
+        set => Set(ref _probeTimeoutSeconds, ProbeTimeoutChoices.Contains(value) ? value : 5);
+    }
 
     public AsyncRelayCommand ScanCommand { get; }
     public AsyncRelayCommand ApplyTunerCommand { get; }
     public AsyncRelayCommand ApplyPoolsCommand { get; }
+    public RelayCommand CancelScanCommand { get; }
     public RelayCommand AddRangeCommand { get; }
     public RelayCommand RemoveRangeCommand { get; }
+    public RelayCommand AutoImportRangesCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand ClearSelectionCommand { get; }
 
     public MainViewModel()
     {
-        ScanCommand = new(ScanAsync);
-        ApplyTunerCommand = new(() => ApplyTunerAsync(SelectedTuner));
-        ApplyPoolsCommand = new(ApplyPoolsAsync);
+        DeviceView = CollectionViewSource.GetDefaultView(Devices);
+        DeviceView.Filter = item => !OnlySuccess || item is DeviceRow row && row.Snapshot.Error is null;
+        DeviceView.SortDescriptions.Add(new SortDescription(nameof(DeviceRow.IpSortKey), ListSortDirection.Ascending));
+
+        ScanCommand = new(ScanAsync, () => !IsScanning);
+        CancelScanCommand = new(CancelScan, () => IsScanning);
+        ApplyTunerCommand = new(() => ApplyTunerAsync(SelectedTuner), () => !IsScanning);
+        ApplyPoolsCommand = new(ApplyPoolsAsync, () => !IsScanning);
         AddRangeCommand = new(AddRange);
         RemoveRangeCommand = new(RemoveSelectedRange);
+        AutoImportRangesCommand = new(AutoImportLocalRanges);
         SelectAllCommand = new(() => RequestSelectAllGrid?.Invoke());
         ClearSelectionCommand = new(() => RequestClearGridSelection?.Invoke());
 
-        // Start empty: scanning must always be an explicit choice by the operator.
+        ScanCommand.ExecutionFailed += HandleCommandFailure;
+        ApplyTunerCommand.ExecutionFailed += HandleCommandFailure;
+        ApplyPoolsCommand.ExecutionFailed += HandleCommandFailure;
+
+        // Start empty: scanning must always be an explicit operator action.
         AddRange();
     }
 
     public void SetPassword(string value) => Password = value;
 
-    /// <summary>DataGrid raises this event when the user clicks, Ctrl-clicks, or Shift-clicks rows.</summary>
+    /// <summary>Receives the native WPF DataGrid click/Ctrl-click/Shift-click selection.</summary>
     public void UpdateGridSelection(IEnumerable<DeviceRow> added, IEnumerable<DeviceRow> removed)
     {
         foreach (var row in removed) _gridSelection.Remove(row);
@@ -122,24 +193,69 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedRange = ScanRanges.Count == 0 ? null : ScanRanges[Math.Clamp(index, 0, ScanRanges.Count - 1)];
     }
 
+    /// <summary>Imports bounded RFC1918 networks only; it never starts a scan.</summary>
+    private void AutoImportLocalRanges()
+    {
+        var discovered = new List<ScanRangeEntry>();
+        foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (adapter.OperationalStatus != OperationalStatus.Up ||
+                adapter.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
+                continue;
+
+            IPInterfaceProperties properties;
+            try { properties = adapter.GetIPProperties(); }
+            catch (NetworkInformationException) { continue; }
+
+            foreach (var unicast in properties.UnicastAddresses)
+            {
+                var address = unicast.Address;
+                var prefix = unicast.PrefixLength;
+                if (address.AddressFamily != AddressFamily.InterNetwork || prefix is < 20 or > 32 || !IsPrivateIpv4(address))
+                    continue;
+
+                var start = ToSortableIpv4(address) & (prefix == 0 ? 0u : uint.MaxValue << (32 - prefix));
+                var mask = prefix == 0 ? 0u : uint.MaxValue << (32 - prefix);
+                var end = start | ~mask;
+                var firstAddress = FromSortableIpv4(start).ToString();
+                var lastAddress = FromSortableIpv4(end).ToString();
+                if (discovered.Any(item => item.StartAddress == firstAddress && item.EndAddress == lastAddress)) continue;
+                discovered.Add(new ScanRangeEntry
+                {
+                    Label = adapter.Name,
+                    StartAddress = firstAddress,
+                    EndAddress = lastAddress
+                });
+            }
+        }
+
+        if (discovered.Count == 0)
+        {
+            Status = "Автоимпорт не нашёл активных приватных IPv4-сетей с размером /20–/32. Укажите диапазон вручную.";
+            return;
+        }
+
+        for (var index = ScanRanges.Count - 1; index >= 0; index--)
+            if (string.IsNullOrWhiteSpace(ScanRanges[index].StartAddress) && string.IsNullOrWhiteSpace(ScanRanges[index].EndAddress))
+                ScanRanges.RemoveAt(index);
+
+        var added = 0;
+        foreach (var range in discovered)
+        {
+            if (ScanRanges.Any(existing => existing.StartAddress == range.StartAddress && existing.EndAddress == range.EndAddress)) continue;
+            ScanRanges.Add(range);
+            added++;
+        }
+        SelectedRange = ScanRanges.LastOrDefault();
+        Status = added == 0
+            ? "Найденные локальные диапазоны уже есть в списке. Проверьте галочки и нажмите Scan."
+            : $"Автоимпортировано диапазонов: {added}. Проверьте список и нажмите Scan; сканирование само не запускается.";
+    }
+
     private async Task ScanAsync()
     {
         IPAddress[] addresses;
-        try
-        {
-            var activeRanges = ScanRanges
-                .Where(range => range.IsEnabled && (!string.IsNullOrWhiteSpace(range.StartAddress) || !string.IsNullOrWhiteSpace(range.EndAddress)))
-                .ToArray();
-            if (activeRanges.Any(range => string.IsNullOrWhiteSpace(range.StartAddress)))
-                throw new FormatException("Для каждого включённого диапазона укажите начальный IPv4-адрес.");
-            if (activeRanges.Any(range => range.StartAddress.Contains('/') && !string.IsNullOrWhiteSpace(range.EndAddress)))
-                throw new FormatException("Для CIDR-сети оставьте поле конечного адреса пустым.");
-
-            var targets = activeRanges.Select(range => string.IsNullOrWhiteSpace(range.EndAddress)
-                ? range.StartAddress.Trim()
-                : $"{range.StartAddress.Trim()}~{range.EndAddress.Trim()}");
-            addresses = IpAddressParser.ParseMany(string.Join("\n", targets)).ToArray();
-        }
+        try { addresses = ParseEnabledRanges().ToArray(); }
         catch (FormatException error) { Status = error.Message; return; }
 
         RequestClearGridSelection?.Invoke();
@@ -149,41 +265,123 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnlineCount = 0;
         Completed = 0;
         Total = addresses.Length;
-        Status = $"Сканирование {Total} IP-адресов…";
+        ProgressPercent = 0;
+        Status = $"Сканирование {Total} адресов…";
 
         var credentials = CurrentCredentials();
-        var gate = new SemaphoreSlim(12, 12);
-        var rows = new List<DeviceRow>();
-        var tasks = addresses.Select(async address =>
+        var concurrency = Math.Clamp(ScanConcurrency, 1, 64);
+        var timeoutSeconds = Math.Clamp(ProbeTimeoutSeconds, 2, 30);
+        var scanCancellation = new CancellationTokenSource();
+        _scanCancellation = scanCancellation;
+        IsScanning = true;
+
+        var queue = new ConcurrentQueue<IPAddress>(addresses);
+        var pendingUiRows = new ConcurrentQueue<DeviceRow>();
+        var updateGate = new SemaphoreSlim(1, 1);
+        var scanToken = scanCancellation.Token;
+        var processed = 0;
+        var lastReported = 0;
+
+        async Task FlushProgressAsync(int completedCount)
         {
-            await gate.WaitAsync();
+            await updateGate.WaitAsync(CancellationToken.None);
             try
             {
-                var snapshot = await _api.ProbeAsync(address, credentials, CancellationToken.None);
-                lock (rows) rows.Add(new DeviceRow { Snapshot = snapshot });
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                lock (rows) rows.Add(new DeviceRow
+                lastReported = Math.Max(lastReported, completedCount);
+                var countToShow = lastReported;
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
-                    Snapshot = new MinerSnapshot { Address = address, Status = "Недоступен", Error = SafeMessage(error) }
+                    while (pendingUiRows.TryDequeue(out var row)) Devices.Add(row);
+                    Completed = countToShow;
+                    OnlineCount = Devices.Count(row => row.Snapshot.Error is null);
+                    ProgressPercent = Total == 0 ? 0 : Math.Min(100, countToShow * 100d / Total);
+                    if (!scanToken.IsCancellationRequested)
+                        Status = $"Сканирование: {countToShow}/{Total} · онлайн {OnlineCount}";
                 });
             }
-            finally
-            {
-                gate.Release();
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                {
-                    Completed++;
-                    Status = $"Проверено {Completed}/{Total} IP-адресов…";
-                });
-            }
-        });
+            finally { updateGate.Release(); }
+        }
 
-        await Task.WhenAll(tasks);
-        foreach (var row in rows.OrderBy(row => IpAddressToSortable(row.Snapshot.Address))) Devices.Add(row);
-        OnlineCount = Devices.Count(row => row.Snapshot.Error is null);
-        Status = $"Сканирование завершено: {OnlineCount} онлайн из {Total}. Используйте Ctrl/Shift для множественного выбора строк.";
+        async Task ScanWorkerAsync()
+        {
+            while (!scanToken.IsCancellationRequested && queue.TryDequeue(out var address))
+            {
+                DeviceRow resultRow;
+                try
+                {
+                    using var deviceTimeout = CancellationTokenSource.CreateLinkedTokenSource(scanToken);
+                    deviceTimeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+                    var snapshot = await _api.ProbeAsync(address, credentials, deviceTimeout.Token);
+                    resultRow = new DeviceRow { Snapshot = snapshot };
+                }
+                catch (OperationCanceledException) when (scanToken.IsCancellationRequested)
+                {
+                    return; // Operator stopped the scan; do not misreport cancellation as a host failure.
+                }
+                catch (OperationCanceledException)
+                {
+                    resultRow = FailedRow(address, $"Тайм-аут ({timeoutSeconds} с)");
+                }
+                catch (Exception error)
+                {
+                    resultRow = FailedRow(address, SafeMessage(error));
+                }
+
+                pendingUiRows.Enqueue(resultRow);
+                var done = Interlocked.Increment(ref processed);
+                if (done % 8 == 0 || done == Total)
+                    await FlushProgressAsync(done);
+            }
+        }
+
+        try
+        {
+            var workerCount = Math.Min(concurrency, addresses.Length);
+            await Task.WhenAll(Enumerable.Range(0, workerCount).Select(_ => ScanWorkerAsync()));
+            await FlushProgressAsync(processed);
+            Status = scanToken.IsCancellationRequested
+                ? $"Сканирование остановлено: проверено {Completed}/{Total}; найдено онлайн {OnlineCount}."
+                : $"Сканирование завершено: {OnlineCount} онлайн из {Total}. Список отсортирован по IP.";
+        }
+        catch (OperationCanceledException) when (scanToken.IsCancellationRequested)
+        {
+            await FlushProgressAsync(processed);
+            Status = $"Сканирование остановлено: проверено {Completed}/{Total}; найдено онлайн {OnlineCount}.";
+        }
+        catch (Exception error)
+        {
+            await FlushProgressAsync(processed);
+            Status = $"Ошибка сканирования: {SafeMessage(error)}";
+        }
+        finally
+        {
+            _scanCancellation = null;
+            scanCancellation.Dispose();
+            IsScanning = false;
+        }
+    }
+
+    private IEnumerable<IPAddress> ParseEnabledRanges()
+    {
+        var activeRanges = ScanRanges
+            .Where(range => range.IsEnabled && (!string.IsNullOrWhiteSpace(range.StartAddress) || !string.IsNullOrWhiteSpace(range.EndAddress)))
+            .ToArray();
+        if (activeRanges.Any(range => string.IsNullOrWhiteSpace(range.StartAddress)))
+            throw new FormatException("Для каждого включённого диапазона укажите начальный IPv4-адрес.");
+        if (activeRanges.Any(range => range.StartAddress.Contains('/') && !string.IsNullOrWhiteSpace(range.EndAddress)))
+            throw new FormatException("Для CIDR-сети оставьте поле конечного адреса пустым.");
+
+        var targets = activeRanges.Select(range => string.IsNullOrWhiteSpace(range.EndAddress)
+            ? range.StartAddress.Trim()
+            : $"{range.StartAddress.Trim()}~{range.EndAddress.Trim()}");
+        return IpAddressParser.ParseMany(string.Join("\n", targets));
+    }
+
+    private void CancelScan()
+    {
+        if (_scanCancellation is null) return;
+        Status = "Останавливаю сканирование…";
+        _scanCancellation.Cancel();
     }
 
     private async Task ApplyTunerAsync(TunerType desired)
@@ -242,28 +440,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         Completed = 0;
         Total = targets.Count;
+        ProgressPercent = 0;
         Status = $"Выполнение очереди: 0/{Total}…";
         var semaphore = new SemaphoreSlim(4, 4);
-        var results = new List<DeviceOperationResult>();
+        var results = new ConcurrentBag<DeviceOperationResult>();
         var tasks = targets.Select(async row =>
         {
             await semaphore.WaitAsync();
             try
             {
-                var result = await operation(row);
-                lock (results) results.Add(result);
+                results.Add(await operation(row));
             }
-            catch (Exception error) when (error is not OperationCanceledException)
+            catch (OperationCanceledException)
+            {
+                row.Operation = "Тайм-аут/отмена запроса";
+                results.Add(new(row.Ip, false, row.Operation));
+            }
+            catch (Exception error)
             {
                 row.Operation = SafeMessage(error);
-                lock (results) results.Add(new(row.Ip, false, SafeMessage(error)));
+                results.Add(new(row.Ip, false, SafeMessage(error)));
             }
             finally
             {
                 semaphore.Release();
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
                     Completed++;
+                    ProgressPercent = Total == 0 ? 0 : Completed * 100d / Total;
                     Status = $"Очередь: {Completed}/{Total}…";
                 });
             }
@@ -279,9 +483,38 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void UpdateSelectedCount() =>
         SelectedCount = _gridSelection.Count(row => row.Snapshot.Error is null);
 
+    private void HandleCommandFailure(Exception error) =>
+        Status = $"Операция не завершена: {SafeMessage(error)}";
+
     private MinerCredentials CurrentCredentials() => new(Username.Trim(), Password);
-    private static string SafeMessage(Exception error) => error is HttpRequestException ? error.Message : "Сетевая ошибка или неожиданный ответ API.";
-    private static uint IpAddressToSortable(IPAddress address) => BitConverter.ToUInt32(address.GetAddressBytes().Reverse().ToArray());
+
+    private static DeviceRow FailedRow(IPAddress address, string message) => new()
+    {
+        Snapshot = new MinerSnapshot { Address = address, Status = "Нет ответа", Error = message }
+    };
+
+    private static bool IsPrivateIpv4(IPAddress address)
+    {
+        var bytes = address.GetAddressBytes();
+        return bytes[0] == 10 ||
+               (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) ||
+               (bytes[0] == 192 && bytes[1] == 168);
+    }
+
+    private static uint ToSortableIpv4(IPAddress address)
+    {
+        var bytes = address.GetAddressBytes();
+        return ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
+    }
+
+    private static IPAddress FromSortableIpv4(uint value) => new(new byte[]
+    {
+        (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value
+    });
+
+    private static string SafeMessage(Exception error) => error is HttpRequestException
+        ? error.Message
+        : "Сетевая ошибка, тайм-аут или неожиданный ответ API.";
 
     private void Set<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {

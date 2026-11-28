@@ -1,153 +1,130 @@
 <Window x:Class="AsicFleetManager.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ASIC Fleet Manager" Height="980" Width="1520" MinHeight="850" MinWidth="1220"
+        Title="ASIC Fleet Manager" Height="900" Width="1500" MinHeight="760" MinWidth="1180"
         WindowStartupLocation="CenterScreen">
-  <Grid Margin="16">
+  <Grid Margin="10">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
-      <RowDefinition Height="250" />
-      <RowDefinition Height="3*" />
-      <RowDefinition Height="2*" />
+      <RowDefinition Height="225" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <!-- Product header: a compact utility layout with the device list as the main work area. -->
-    <Grid Grid.Row="0" Margin="0,0,0,12">
+    <!-- Top toolbar follows BTC Tools' compact scan-first workflow. -->
+    <Border Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="5" Margin="0,0,0,8">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+          <TextBlock Text="IP Ranges:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,7,0" />
+          <Button Content="+" Width="30" Command="{Binding AddRangeCommand}" ToolTip="Добавить диапазон" />
+          <Button Content="−" Width="30" Command="{Binding RemoveRangeCommand}" ToolTip="Удалить выбранный диапазон" />
+          <Button Content="Автоимпорт" Command="{Binding AutoImportRangesCommand}" />
+          <Button Content="Scan" Width="90" Command="{Binding ScanCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" FontWeight="SemiBold" />
+          <Button Content="Stop Scan" Command="{Binding CancelScanCommand}" IsEnabled="{Binding IsScanning}" />
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+          <TextBlock Text="Одновременно:" VerticalAlignment="Center" Margin="0,0,4,0" />
+          <ComboBox Width="62" ItemsSource="{Binding ScanConcurrencyChoices}" SelectedItem="{Binding ScanConcurrency}" />
+          <TextBlock Text=" Тайм-аут:" VerticalAlignment="Center" Margin="6,0,4,0" />
+          <ComboBox Width="62" ItemsSource="{Binding ProbeTimeoutChoices}" SelectedItem="{Binding ProbeTimeoutSeconds}" />
+          <TextBlock Text="с" VerticalAlignment="Center" Margin="4,0,10,0" />
+          <CheckBox Content="Only Success Miners" IsChecked="{Binding OnlySuccess, UpdateSourceTrigger=PropertyChanged}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,12,0">
+          <ProgressBar Width="230" Height="18" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" VerticalAlignment="Center" />
+          <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}">
+            <Run Text="{Binding ProgressPercent, StringFormat={}{0:F0}}" /><Run Text="% · "/><Run Text="{Binding Completed}"/><Run Text=" / "/><Run Text="{Binding Total}"/>
+          </TextBlock>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- IP range editor and batch configuration controls. -->
+    <Grid Grid.Row="1" Margin="0,0,0,8">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="330"/><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/><ColumnDefinition Width="225"/></Grid.ColumnDefinitions>
+      <GroupBox Grid.Column="0" Header="Диапазоны сети" Margin="0,0,5,0">
+        <DataGrid x:Name="RangeGrid" ItemsSource="{Binding ScanRanges}" SelectedItem="{Binding SelectedRange, Mode=TwoWay}"
+                  AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Single"
+                  Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0">
+          <DataGrid.Columns>
+            <DataGridCheckBoxColumn Header="✓" Binding="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" Width="34" />
+            <DataGridTextColumn Header="МЕТКА" Binding="{Binding Label, UpdateSourceTrigger=PropertyChanged}" Width="95" />
+            <DataGridTextColumn Header="НАЧАЛО" Binding="{Binding StartAddress, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+            <DataGridTextColumn Header="КОНЕЦ" Binding="{Binding EndAddress, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </GroupBox>
+
+      <GroupBox Grid.Column="1" Header="Miner Login" Margin="5,0">
+        <StackPanel>
+          <TextBlock Text="Пользователь" Foreground="{StaticResource MutedBrush}" />
+          <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,7" />
+          <TextBlock Text="Пароль ASIC" Foreground="{StaticResource MutedBrush}" />
+          <PasswordBox x:Name="MinerPasswordBox" PasswordChanged="MinerPasswordBox_OnPasswordChanged" Margin="0,2,0,5" />
+          <TextBlock Text="Не сохраняется на диск." FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+      </GroupBox>
+
+      <GroupBox Grid.Column="2" Header="Pool Configuration" Margin="5,0">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="115"/><ColumnDefinition Width="*"/><ColumnDefinition Width="145"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock Text="Group name" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+          <TextBox Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding PoolProfileName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Оставьте пустым, чтобы не переименовывать группу" Margin="0,2,0,3" />
+          <TextBlock Grid.Row="1" Text="Pool 1 · основной" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+          <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PrimaryUrl, UpdateSourceTrigger=PropertyChanged}" ToolTip="Stratum URL" Margin="0,2,4,3" />
+          <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding PrimaryWorker, UpdateSourceTrigger=PropertyChanged}" ToolTip="Worker / sub-account" Margin="0,2,0,3" />
+          <TextBlock Grid.Row="2" Text="Pool 2+ · резервные" VerticalAlignment="Top" Foreground="{StaticResource MutedBrush}" Margin="0,4,4,0" />
+          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding BackupUrl, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="По одному резервному URL на строку" Margin="0,2,4,3" />
+          <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding BackupWorker, UpdateSourceTrigger=PropertyChanged}" ToolTip="Общий worker для резервов" Margin="0,2,0,3" />
+          <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <PasswordBox x:Name="PrimaryPoolPasswordBox" Width="145" ToolTip="Пароль Pool 1" PasswordChanged="PrimaryPoolPasswordBox_OnPasswordChanged" Margin="0,2,4,0" />
+            <PasswordBox x:Name="BackupPoolPasswordBox" Width="145" ToolTip="Общий пароль резервных пулов" PasswordChanged="BackupPoolPasswordBox_OnPasswordChanged" Margin="0,2,4,0" />
+            <Button Content="Config Selected" Command="{Binding ApplyPoolsCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" Margin="0" />
+          </StackPanel>
+        </Grid>
+      </GroupBox>
+
+      <GroupBox Grid.Column="3" Header="Тюнер и статус" Margin="5,0,0,0">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock Text="Новый режим" Foreground="{StaticResource MutedBrush}" />
+          <ComboBox Grid.Row="1" ItemsSource="{Binding TunerChoices}" SelectedItem="{Binding SelectedTuner}" Margin="0,3,0,4" />
+          <TextBlock Grid.Row="2" Text="Continuous Tuner отключает ступени DPS и доступен на BOS 26.11+ при подтверждении API." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource AmberBrush}" />
+          <Button Grid.Row="3" Content="Apply Tuner Selected" Command="{Binding ApplyTunerCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" Margin="0,5,0,0" />
+        </Grid>
+      </GroupBox>
+    </Grid>
+
+    <Grid Grid.Row="2" Margin="2,0,2,4">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <StackPanel>
-        <TextBlock Text="ASIC FLEET MANAGER" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
-        <TextBlock Text="Сканирование локальной сети · Braiins OS Public API · пакетное управление" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
-      </StackPanel>
-      <Border Grid.Column="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="11,7">
-        <StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Fill="{StaticResource AmberBrush}" Margin="0,0,8,0"/><TextBlock Text="Windows desktop · LAN" Foreground="{StaticResource MutedBrush}" /></StackPanel>
-      </Border>
+      <TextBlock Text="Сканируются только отмеченные диапазоны. End IP допускает сокращённую запись (например, 192.168.1.100 → 120); CIDR указывается в поле начала." Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="1" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"><Run Text="Онлайн: "/><Run Text="{Binding OnlineCount}"/><Run Text=" · Выбрано: "/><Run Text="{Binding SelectedCount}"/><Run Text=" · Ctrl/Shift — множественный выбор"/></TextBlock>
     </Grid>
 
-    <!-- Editable range list mirrors BTC Tools' scan-range workflow; empty by default for safety. -->
-    <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
-      <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="2.2*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <!-- Wide, sortable miner table, matching the BTC Tools main-window hierarchy. -->
+    <DataGrid x:Name="DeviceGrid" Grid.Row="3" ItemsSource="{Binding DeviceView}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+              HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Extended"
+              SelectionChanged="DeviceGrid_OnSelectionChanged" CanUserSortColumns="True" Background="White" Foreground="{StaticResource TextBrush}">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="IP" Binding="{Binding Ip}" Width="135" />
+        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="170" />
+        <DataGridTextColumn Header="Type" Binding="{Binding Model}" Width="*" />
+        <DataGridTextColumn Header="Braiins OS" Binding="{Binding Firmware}" Width="110" />
+        <DataGridTextColumn Header="Tuner" Binding="{Binding Tuner}" Width="110" />
+        <DataGridTextColumn Header="Pool Group" Binding="{Binding Pools}" Width="160" />
+        <DataGridTextColumn Header="Operation / Result" Binding="{Binding Operation}" Width="220" />
+      </DataGrid.Columns>
+    </DataGrid>
 
-        <Grid Grid.Column="0" Grid.Row="0" Margin="0,0,12,8">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <StackPanel>
-            <TextBlock Text="IP RANGE · ДИАПАЗОНЫ СКАНИРОВАНИЯ" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
-            <TextBlock Text="Отметьте нужные строки; метку можно повторять для визуальной группировки подсетей." FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal">
-            <Button Content="+ Добавить" Command="{Binding AddRangeCommand}" />
-            <Button Content="Удалить" Command="{Binding RemoveRangeCommand}" Margin="0" />
-          </StackPanel>
-        </Grid>
-
-        <DataGrid x:Name="RangeGrid" Grid.Column="0" Grid.Row="1" Grid.ColumnSpan="1" ItemsSource="{Binding ScanRanges}" SelectedItem="{Binding SelectedRange, Mode=TwoWay}"
-                  AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False"
-                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0" Height="146"
-                  Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0"
-                  HorizontalGridLinesBrush="{StaticResource BorderBrush}" VerticalGridLinesBrush="{StaticResource BorderBrush}">
-          <DataGrid.Resources>
-            <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#1A2430"/><Setter Property="Foreground" Value="{StaticResource MutedBrush}"/><Setter Property="Padding" Value="7"/><Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/></Style>
-            <Style TargetType="DataGridRow"><Setter Property="Background" Value="{StaticResource PanelBrush}"/><Setter Property="Foreground" Value="{StaticResource TextBrush}"/><Setter Property="MinHeight" Value="29"/></Style>
-          </DataGrid.Resources>
-          <DataGrid.Columns>
-            <DataGridCheckBoxColumn Header="SCAN" Binding="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" Width="56" />
-            <DataGridTextColumn Header="ГРУППА / ПРИМЕЧАНИЕ" Binding="{Binding Label, UpdateSourceTrigger=PropertyChanged}" Width="1.2*" />
-            <DataGridTextColumn Header="НАЧАЛЬНЫЙ IP / CIDR" Binding="{Binding StartAddress, UpdateSourceTrigger=PropertyChanged}" Width="1.5*" />
-            <DataGridTextColumn Header="КОНЕЧНЫЙ IP" Binding="{Binding EndAddress, UpdateSourceTrigger=PropertyChanged}" Width="1.2*" />
-          </DataGrid.Columns>
-        </DataGrid>
-
-        <TextBlock Grid.Column="0" Grid.Row="2" Text="End IP можно сократить до октета, например 192.168.1.100 → 120. Для CIDR оставьте End IP пустым."
-                   FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,7,12,0" TextWrapping="Wrap" />
-
-        <Border Grid.Column="1" Grid.Row="0" Grid.RowSpan="3" Background="#101720" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
-          <Grid>
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <TextBlock Text="ДОСТУП К ASIC" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,8" />
-            <Grid Grid.Row="1" Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Пользователь" VerticalAlignment="Center"/><TextBox Grid.Column="1" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" /></Grid>
-            <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Пароль" VerticalAlignment="Center"/><PasswordBox x:Name="MinerPasswordBox" Grid.Column="1" PasswordChanged="MinerPasswordBox_OnPasswordChanged" /></Grid>
-            <TextBlock Grid.Row="3" Text="Пароль хранится только в памяти процесса. Пустой список диапазонов не запускает сканирование." FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,8" />
-            <Button Grid.Row="4" Content="Сканировать диапазоны" Command="{Binding ScanCommand}" HorizontalAlignment="Stretch"
-                    Background="#154451" BorderBrush="{StaticResource AccentBrush}" Margin="0" />
-          </Grid>
-        </Border>
+    <Border Grid.Row="4" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="6" Margin="0,7,0,0">
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock Text="ASIC Fleet Manager" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" Margin="2,0,12,0" />
+        <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="2" Foreground="{StaticResource MutedBrush}" Margin="12,0,3,0"><Run Text="{Binding Completed}"/><Run Text=" / "/><Run Text="{Binding Total}"/></TextBlock>
       </Grid>
-    </Border>
-
-    <!-- Native extended row selection supports click, Ctrl-click and Shift-click like BTC Tools. -->
-    <Border Grid.Row="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,12">
-      <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <Grid Grid.Row="0" Margin="0,0,0,8">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="УСТРОЙСТВА" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,0,16,0" />
-            <TextBlock Foreground="{StaticResource MutedBrush}"><Run Text="Онлайн: "/><Run Text="{Binding OnlineCount}"/><Run Text="    Выбрано: "/><Run Text="{Binding SelectedCount}"/></TextBlock>
-            <TextBlock Text=" · Ctrl/Shift + щелчок — выбрать несколько" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="12,0,0,0" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal">
-            <Button Content="Выбрать все" Command="{Binding SelectAllCommand}" />
-            <Button Content="Снять выбор" Command="{Binding ClearSelectionCommand}" Margin="0" />
-          </StackPanel>
-        </Grid>
-
-        <DataGrid x:Name="DeviceGrid" Grid.Row="1" ItemsSource="{Binding Devices}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
-                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Extended"
-                  SelectionChanged="DeviceGrid_OnSelectionChanged" CanUserSortColumns="True"
-                  Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0"
-                  HorizontalGridLinesBrush="{StaticResource BorderBrush}" VerticalGridLinesBrush="{StaticResource BorderBrush}">
-          <DataGrid.Resources>
-            <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#1A2430"/><Setter Property="Foreground" Value="{StaticResource MutedBrush}"/><Setter Property="Padding" Value="8"/><Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/></Style>
-            <Style TargetType="DataGridRow">
-              <Setter Property="Background" Value="{StaticResource PanelBrush}"/><Setter Property="Foreground" Value="{StaticResource TextBrush}"/><Setter Property="MinHeight" Value="32"/>
-              <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#194650"/><Setter Property="Foreground" Value="White"/></Trigger></Style.Triggers>
-            </Style>
-          </DataGrid.Resources>
-          <DataGrid.Columns>
-            <DataGridTextColumn Header="IP" Binding="{Binding Ip}" Width="135" />
-            <DataGridTextColumn Header="МОДЕЛЬ" Binding="{Binding Model}" Width="*" />
-            <DataGridTextColumn Header="BRAIINS OS" Binding="{Binding Firmware}" Width="112" />
-            <DataGridTextColumn Header="ТЮНЕР" Binding="{Binding Tuner}" Width="120" />
-            <DataGridTextColumn Header="ГРУППА ПУЛОВ" Binding="{Binding Pools}" Width="150" />
-            <DataGridTextColumn Header="СТАТУС" Binding="{Binding Status}" Width="190" />
-            <DataGridTextColumn Header="ОЧЕРЕДЬ / РЕЗУЛЬТАТ" Binding="{Binding Operation}" Width="190" />
-          </DataGrid.Columns>
-        </DataGrid>
-      </Grid>
-    </Border>
-
-    <Grid Grid.Row="3" Margin="0,0,0,12">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.15*"/></Grid.ColumnDefinitions>
-      <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="13" Margin="0,0,6,0">
-        <Grid>
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <TextBlock Text="МАССОВАЯ НАСТРОЙКА ТЮНЕРА" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" FontSize="14" />
-          <TextBlock Grid.Row="1" Text="Continuous Tuner отключает ступени DPS; доступность определяется отдельно на ASIC." TextWrapping="Wrap" Foreground="{StaticResource AmberBrush}" Margin="0,6,0,8" />
-          <StackPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="Новый режим" VerticalAlignment="Center" Margin="0,0,10,0" /><ComboBox Width="180" ItemsSource="{Binding TunerChoices}" SelectedItem="{Binding SelectedTuner}" /></StackPanel>
-          <TextBlock Grid.Row="3" Text="Операция применяется к выбранным строкам таблицы. Используйте Ctrl/Shift для добавления устройств в выборку." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0" />
-          <Button Grid.Row="4" Content="Предпросмотр и применить к выбранным" Command="{Binding ApplyTunerCommand}" Background="#154451" BorderBrush="{StaticResource AccentBrush}" Margin="0,8,0,0" HorizontalAlignment="Left" />
-        </Grid>
-      </Border>
-
-      <Border Grid.Column="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="13" Margin="6,0,0,0">
-        <Grid>
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <TextBlock Text="ПРОФИЛЬ ПУЛОВ · PRIMARY / BACKUP" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" FontSize="14" />
-          <Grid Grid.Row="1" Margin="0,7,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Новое имя группы" VerticalAlignment="Center"/><TextBox Grid.Column="1" Text="{Binding PoolProfileName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Оставьте пустым, чтобы сохранить текущее имя" /></Grid>
-          <Grid Grid.Row="2" Margin="0,5,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/><ColumnDefinition Width="145"/></Grid.ColumnDefinitions><TextBlock Text="Основной" VerticalAlignment="Center" Foreground="{StaticResource AmberBrush}"/><TextBox Grid.Column="1" Text="{Binding PrimaryUrl, UpdateSourceTrigger=PropertyChanged}"/><TextBox Grid.Column="2" Text="{Binding PrimaryWorker, UpdateSourceTrigger=PropertyChanged}" ToolTip="Worker / user" /></Grid>
-          <Grid Grid.Row="3" Margin="0,5,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/><ColumnDefinition Width="145"/></Grid.ColumnDefinitions><TextBlock Text="Резервные URL" VerticalAlignment="Center"/><TextBox Grid.Column="1" Text="{Binding BackupUrl, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="42" ToolTip="По одному URL на строку; порядок как введён"/><TextBox Grid.Column="2" Text="{Binding BackupWorker, UpdateSourceTrigger=PropertyChanged}" ToolTip="Общий worker для резервов" /></Grid>
-          <TextBlock Grid.Row="4" Text="Пароли endpoint (не показываются повторно из API) вводите по необходимости:" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,2" />
-          <Grid Grid.Row="5"><Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/><ColumnDefinition Width="145"/></Grid.ColumnDefinitions><TextBlock Text="Пароли" VerticalAlignment="Center"/><PasswordBox Grid.Column="1" x:Name="PrimaryPoolPasswordBox" PasswordChanged="PrimaryPoolPasswordBox_OnPasswordChanged" Margin="0,0,4,0"/><PasswordBox Grid.Column="2" x:Name="BackupPoolPasswordBox" PasswordChanged="BackupPoolPasswordBox_OnPasswordChanged" /></Grid>
-          <TextBlock Grid.Row="6" TextWrapping="Wrap" Foreground="{StaticResource AmberBrush}" Margin="0,7,0,0">Важно: Braiins API принимает список пулов в группе, но не документирует отдельные поля priority/primary/backup. Приложение сохраняет заданный порядок и не обещает failover до проверки на вашей прошивке.</TextBlock>
-          <Button Grid.Row="7" Content="Предпросмотр и назначить выбранным" Command="{Binding ApplyPoolsCommand}" Background="#292718" BorderBrush="{StaticResource AmberBrush}" Margin="0,8,0,0" HorizontalAlignment="Left" />
-        </Grid>
-      </Border>
-    </Grid>
-
-    <Border Grid.Row="4" Background="#111923" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="9">
-      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="●" Foreground="{StaticResource AccentBrush}" Margin="0,0,8,0"/><TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/><TextBlock Grid.Column="2" Foreground="{StaticResource MutedBrush}" Margin="12,0,0,0"><Run Text="{Binding Completed}"/><Run Text=" / "/><Run Text="{Binding Total}"/></TextBlock></Grid>
     </Border>
   </Grid>
 </Window>

@@ -3,35 +3,114 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
   <Application.Resources>
-    <SolidColorBrush x:Key="CanvasBrush" Color="#0C1117" />
-    <SolidColorBrush x:Key="PanelBrush" Color="#141B24" />
-    <SolidColorBrush x:Key="BorderBrush" Color="#283341" />
-    <SolidColorBrush x:Key="TextBrush" Color="#E6EDF3" />
-    <SolidColorBrush x:Key="MutedBrush" Color="#8D9AAA" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#47D7E8" />
-    <SolidColorBrush x:Key="AmberBrush" Color="#FFB84D" />
+    <!-- Neutral light palette inspired by BTC Tools' compact Windows utility UI. -->
+    <SolidColorBrush x:Key="CanvasBrush" Color="#F3F4F5" />
+    <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="BorderBrush" Color="#B8BEC4" />
+    <SolidColorBrush x:Key="TextBrush" Color="#202326" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#5C6268" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#2B6FAE" />
+    <SolidColorBrush x:Key="AmberBrush" Color="#8A4C00" />
+    <SolidColorBrush x:Key="SelectedBrush" Color="#D9EAF8" />
+
     <Style TargetType="Window">
       <Setter Property="Background" Value="{StaticResource CanvasBrush}" />
       <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
       <Setter Property="FontFamily" Value="Segoe UI" />
+      <Setter Property="FontSize" Value="12" />
     </Style>
+
     <Style TargetType="TextBox">
-      <Setter Property="Background" Value="#0F151D" /><Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" /><Setter Property="Padding" Value="9" />
-      <Setter Property="CaretBrush" Value="White" />
+      <Setter Property="Background" Value="White" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="BorderBrush" Value="#969DA3" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="5,3" />
+      <Setter Property="CaretBrush" Value="#202326" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+
     <Style TargetType="PasswordBox">
-      <Setter Property="Background" Value="#0F151D" /><Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" /><Setter Property="Padding" Value="9" />
+      <Setter Property="Background" Value="White" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="BorderBrush" Value="#969DA3" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="5,3" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+
     <Style TargetType="ComboBox">
-      <Setter Property="Background" Value="#0F151D" /><Setter Property="Foreground" Value="#10151C" />
-      <Setter Property="Padding" Value="7" />
+      <Setter Property="Background" Value="White" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="Padding" Value="4,2" />
     </Style>
+
     <Style TargetType="Button">
-      <Setter Property="Background" Value="#1D2935" /><Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" /><Setter Property="Padding" Value="13,9" />
-      <Setter Property="Cursor" Value="Hand" /><Setter Property="Margin" Value="0,0,8,0" />
+      <Setter Property="Background" Value="#F7F7F7" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="BorderBrush" Value="#949BA1" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="9,5" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Margin" Value="2" />
+    </Style>
+
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style TargetType="DataGrid">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="GridLinesVisibility" Value="Horizontal" />
+      <Setter Property="HorizontalGridLinesBrush" Value="#D9DDE0" />
+      <Setter Property="VerticalGridLinesBrush" Value="#E2E5E8" />
+      <Setter Property="RowBackground" Value="White" />
+      <Setter Property="AlternatingRowBackground" Value="#FAFBFC" />
+      <Setter Property="AlternationCount" Value="2" />
+      <Setter Property="CanUserResizeRows" Value="False" />
+    </Style>
+
+    <Style TargetType="DataGridColumnHeader">
+      <Setter Property="Background" Value="#ECEFF1" />
+      <Setter Property="Foreground" Value="#202326" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="7,5" />
+      <Setter Property="BorderBrush" Value="#C8CDD1" />
+      <Setter Property="BorderThickness" Value="0,0,1,1" />
+    </Style>
+
+    <Style TargetType="DataGridRow">
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="MinHeight" Value="27" />
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+          <Setter Property="Foreground" Value="#111111" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style TargetType="DataGridCell">
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="Padding" Value="5,3" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
+          <Setter Property="Foreground" Value="#111111" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style TargetType="GroupBox">
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="8" />
     </Style>
   </Application.Resources>
 </Application>

@@ -17,7 +17,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
     {
         PooledConnectionLifetime = TimeSpan.FromMinutes(2),
         ConnectTimeout = TimeSpan.FromSeconds(3)
-    }) { Timeout = TimeSpan.FromSeconds(7) };
+    }) { Timeout = TimeSpan.FromSeconds(30) };
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 

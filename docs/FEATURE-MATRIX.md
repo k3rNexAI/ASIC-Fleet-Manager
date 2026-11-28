@@ -2,16 +2,16 @@
 
 | Возможность | ASIC Fleet Manager сейчас | Следующие этапы |
 |---|---|---|
-| Windows 10/11 desktop | WPF на .NET 10, assembly/file version 0.3.0 | EXE publish, подпись/installer |
-| Braiins REST scan | Редактор нескольких включаемых диапазонов, IPv4/CIDR/сокращённый end IP; базовые сведения о майнерах | подробные board metrics/errors, фильтры/экспорт |
+| Windows 10/11 desktop | WPF на .NET 10, светлый BTC Tools-подобный интерфейс; assembly/file version 0.3.1 | EXE publish, подпись/installer |
+| Braiins REST scan | Редактор нескольких включаемых диапазонов, IPv4/CIDR/сокращённый end IP; bounded workers, cancel, concurrency 8–64, timeout 3–15 s, Only Success, bounded local-network import | подробные board metrics/errors, экспорт |
 | Выбор устройств | Single, Ctrl/Shift multi-select, Select All/Clear | сохранённые группы выборки и фильтры |
 | Массовый tuner | Continuous/Normal, capability gate, preview и verification для выбранных ASIC | профили targets/DPS; только после API contract tests |
 | Пулы | primary+backup editor, применяет список к одной существующей группе выбранных ASIC | сохранённые profile presets и проверенная семантика failover |
-| Очередь | ограниченные worker-ы, результаты на каждый ASIC; пакетные операции по выбранным строкам | отмена, retry после повторного чтения, импорт списка targets |
+| Очередь | ограниченные worker-ы, результаты на каждый ASIC; отмена сканирования; пакетные операции по выбранным строкам | retry после повторного чтения, импорт списка targets |
 | Безопасность | пароль в `PasswordBox`, секреты не сохраняются/не логируются | Windows Credential Manager, отдельный секретный профиль |
 | Инвентаризация | базовая таблица адрес/модель/версия/тюнер/группа | расширенная диагностика, хэшрейт, платы, логи |
 | Braiins Toolbox parity | ограниченная часть: discovery, tuner, pools | firmware, miner actions, cooling, advanced settings, logs, CLI |
-| BTC Tools parity | IP range editor с enable/disable строк, комментариями/метками и мультивыбором ASIC | иерархические группы диапазонов, мониторинг/refresh, worker-шаблоны, CSV import/export |
+| BTC Tools parity | светлая компоновка, IP range editor с enable/disable строк, комментариями/метками, мультивыбором ASIC, Scan/Stop, progress и Only Success | иерархические группы диапазонов, мониторинг/refresh, worker-шаблоны, CSV import/export |
 | Другие производители/stock firmware | не включены | отдельные transport adapters и безопасные capability checks |
 
 ## Решения для следующего релиза

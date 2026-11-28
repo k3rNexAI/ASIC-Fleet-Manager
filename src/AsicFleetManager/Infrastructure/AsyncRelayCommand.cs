@@ -7,6 +7,7 @@ public sealed class AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute
 {
     private bool _isRunning;
     public event EventHandler? CanExecuteChanged;
+    public event Action<Exception>? ExecutionFailed;
 
     public bool CanExecute(object? parameter) => !_isRunning && (canExecute?.Invoke() ?? true);
 
@@ -18,6 +19,12 @@ public sealed class AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute
             _isRunning = true;
             CanExecuteChanged?.Invoke(this, EventArgs.Empty);
             await execute();
+        }
+        catch (Exception error)
+        {
+            // async void is required by ICommand. Catch here so a failed network request
+            // cannot escape onto the WPF dispatcher and terminate the desktop process.
+            ExecutionFailed?.Invoke(error);
         }
         finally
         {
