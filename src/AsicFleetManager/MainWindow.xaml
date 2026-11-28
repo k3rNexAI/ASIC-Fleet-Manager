@@ -32,7 +32,7 @@
           <CheckBox Content="Only Success Miners" IsChecked="{Binding OnlySuccess, UpdateSourceTrigger=PropertyChanged}" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,12,0">
-          <ProgressBar Width="230" Height="18" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" VerticalAlignment="Center" />
+          <ProgressBar Width="230" Height="18" Minimum="0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" VerticalAlignment="Center" />
           <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}">
             <Run Text="{Binding ProgressPercent, StringFormat={}{0:F0}}" /><Run Text="% · "/><Run Text="{Binding Completed}"/><Run Text=" / "/><Run Text="{Binding Total}"/>
           </TextBlock>
