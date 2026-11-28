@@ -37,6 +37,17 @@ dotnet publish .\src\AsicFleetManager\AsicFleetManager.csproj `
 
 Workflow `.github/workflows/windows-build.yml` проверяет решение, запускает тесты и собирает self-contained EXE для Windows x64 при push в `main`, открытии pull request в `main` или вручную через вкладку **Actions → Windows x64 build → Run workflow**. Готовый `ASICFleetManager.exe` доступен в завершённом запуске как artifact `ASICFleetManager-win-x64` в течение 30 дней. Локальная папка `dist/` намеренно исключена из Git: бинарники получаются из CI, а не хранятся в репозитории.
 
+### Публикация GitHub Release
+
+Отправьте в репозиторий тег версии с префиксом `v` (например, `v0.2.0`). Workflow выполнит ту же сборку и тесты, затем создаст опубликованный GitHub Release с автоматически сформированными release notes и приложенным `AsicFleetManager.exe`:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+Для публикации нужен успешный workflow. Теги без префикса `v` релиз не создают; ручной запуск workflow и обычный push в `main` по-прежнему собирают EXE только как Actions artifact.
+
 ## Сборка из Linux для проверки
 
 Приложение является WPF, поэтому запускать его на Linux нельзя. Но с .NET SDK и `EnableWindowsTargeting` можно восстановить Windows targeting packs и проверить компиляцию:
