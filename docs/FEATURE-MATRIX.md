@@ -2,7 +2,7 @@
 
 | Возможность | ASIC Fleet Manager сейчас | Следующие этапы |
 |---|---|---|
-| Windows 10/11 desktop | WPF на .NET 10, светлый BTC Tools-подобный интерфейс; startup binding crash исправлен; assembly/file version 0.3.2 | EXE publish, подпись/installer |
+| Windows 10/11 desktop | WPF на .NET 10, светлый BTC Tools-подобный интерфейс; read-only bindings заданы явно как OneWay; assembly/file version 0.3.3 | EXE publish, подпись/installer |
 | Braiins REST scan | Редактор нескольких включаемых диапазонов, IPv4/CIDR/сокращённый end IP; bounded workers, cancel, concurrency 8–64, timeout 3–15 s, Only Success, bounded local-network import | подробные board metrics/errors, экспорт |
 | Выбор устройств | Single, Ctrl/Shift multi-select, Select All/Clear | сохранённые группы выборки и фильтры |
 | Массовый tuner | Continuous/Normal, capability gate, preview и verification для выбранных ASIC | профили targets/DPS; только после API contract tests |

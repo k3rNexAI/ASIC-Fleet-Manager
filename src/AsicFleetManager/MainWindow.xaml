@@ -21,20 +21,20 @@
           <Button Content="−" Width="30" Command="{Binding RemoveRangeCommand}" ToolTip="Удалить выбранный диапазон" />
           <Button Content="Автоимпорт" Command="{Binding AutoImportRangesCommand}" />
           <Button Content="Scan" Width="90" Command="{Binding ScanCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" FontWeight="SemiBold" />
-          <Button Content="Stop Scan" Command="{Binding CancelScanCommand}" IsEnabled="{Binding IsScanning}" />
+          <Button Content="Stop Scan" Command="{Binding CancelScanCommand}" IsEnabled="{Binding IsScanning, Mode=OneWay}" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
           <TextBlock Text="Одновременно:" VerticalAlignment="Center" Margin="0,0,4,0" />
-          <ComboBox Width="62" ItemsSource="{Binding ScanConcurrencyChoices}" SelectedItem="{Binding ScanConcurrency}" />
+          <ComboBox Width="62" ItemsSource="{Binding ScanConcurrencyChoices, Mode=OneWay}" SelectedItem="{Binding ScanConcurrency}" />
           <TextBlock Text=" Тайм-аут:" VerticalAlignment="Center" Margin="6,0,4,0" />
-          <ComboBox Width="62" ItemsSource="{Binding ProbeTimeoutChoices}" SelectedItem="{Binding ProbeTimeoutSeconds}" />
+          <ComboBox Width="62" ItemsSource="{Binding ProbeTimeoutChoices, Mode=OneWay}" SelectedItem="{Binding ProbeTimeoutSeconds}" />
           <TextBlock Text="с" VerticalAlignment="Center" Margin="4,0,10,0" />
           <CheckBox Content="Only Success Miners" IsChecked="{Binding OnlySuccess, UpdateSourceTrigger=PropertyChanged}" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,12,0">
           <ProgressBar Width="230" Height="18" Minimum="0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" VerticalAlignment="Center" />
           <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}">
-            <Run Text="{Binding ProgressPercent, StringFormat={}{0:F0}}" /><Run Text="% · "/><Run Text="{Binding Completed}"/><Run Text=" / "/><Run Text="{Binding Total}"/>
+            <Run Text="{Binding ProgressPercent, Mode=OneWay, StringFormat={}{0:F0}}" /><Run Text="% · "/><Run Text="{Binding Completed, Mode=OneWay}"/><Run Text=" / "/><Run Text="{Binding Total, Mode=OneWay}"/>
           </TextBlock>
         </StackPanel>
       </DockPanel>
@@ -44,7 +44,7 @@
     <Grid Grid.Row="1" Margin="0,0,0,8">
       <Grid.ColumnDefinitions><ColumnDefinition Width="330"/><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/><ColumnDefinition Width="225"/></Grid.ColumnDefinitions>
       <GroupBox Grid.Column="0" Header="Диапазоны сети" Margin="0,0,5,0">
-        <DataGrid x:Name="RangeGrid" ItemsSource="{Binding ScanRanges}" SelectedItem="{Binding SelectedRange, Mode=TwoWay}"
+        <DataGrid x:Name="RangeGrid" ItemsSource="{Binding ScanRanges, Mode=OneWay}" SelectedItem="{Binding SelectedRange, Mode=TwoWay}"
                   AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
                   HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Single"
                   Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0">
@@ -91,7 +91,7 @@
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <TextBlock Text="Новый режим" Foreground="{StaticResource MutedBrush}" />
-          <ComboBox Grid.Row="1" ItemsSource="{Binding TunerChoices}" SelectedItem="{Binding SelectedTuner}" Margin="0,3,0,4" />
+          <ComboBox Grid.Row="1" ItemsSource="{Binding TunerChoices, Mode=OneWay}" SelectedItem="{Binding SelectedTuner}" Margin="0,3,0,4" />
           <TextBlock Grid.Row="2" Text="Continuous Tuner отключает ступени DPS и доступен на BOS 26.11+ при подтверждении API." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource AmberBrush}" />
           <Button Grid.Row="3" Content="Apply Tuner Selected" Command="{Binding ApplyTunerCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" Margin="0,5,0,0" />
         </Grid>
@@ -101,21 +101,21 @@
     <Grid Grid.Row="2" Margin="2,0,2,4">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <TextBlock Text="Сканируются только отмеченные диапазоны. End IP допускает сокращённую запись (например, 192.168.1.100 → 120); CIDR указывается в поле начала." Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
-      <TextBlock Grid.Column="1" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"><Run Text="Онлайн: "/><Run Text="{Binding OnlineCount}"/><Run Text=" · Выбрано: "/><Run Text="{Binding SelectedCount}"/><Run Text=" · Ctrl/Shift — множественный выбор"/></TextBlock>
+      <TextBlock Grid.Column="1" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"><Run Text="Онлайн: "/><Run Text="{Binding OnlineCount, Mode=OneWay}"/><Run Text=" · Выбрано: "/><Run Text="{Binding SelectedCount, Mode=OneWay}"/><Run Text=" · Ctrl/Shift — множественный выбор"/></TextBlock>
     </Grid>
 
     <!-- Wide, sortable miner table, matching the BTC Tools main-window hierarchy. -->
-    <DataGrid x:Name="DeviceGrid" Grid.Row="3" ItemsSource="{Binding DeviceView}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+    <DataGrid x:Name="DeviceGrid" Grid.Row="3" ItemsSource="{Binding DeviceView, Mode=OneWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
               HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Extended"
               SelectionChanged="DeviceGrid_OnSelectionChanged" CanUserSortColumns="True" Background="White" Foreground="{StaticResource TextBrush}">
       <DataGrid.Columns>
-        <DataGridTextColumn Header="IP" Binding="{Binding Ip}" Width="135" />
-        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="170" />
-        <DataGridTextColumn Header="Type" Binding="{Binding Model}" Width="*" />
-        <DataGridTextColumn Header="Braiins OS" Binding="{Binding Firmware}" Width="110" />
-        <DataGridTextColumn Header="Tuner" Binding="{Binding Tuner}" Width="110" />
-        <DataGridTextColumn Header="Pool Group" Binding="{Binding Pools}" Width="160" />
-        <DataGridTextColumn Header="Operation / Result" Binding="{Binding Operation}" Width="220" />
+        <DataGridTextColumn Header="IP" Binding="{Binding Ip, Mode=OneWay}" Width="135" />
+        <DataGridTextColumn Header="Status" Binding="{Binding Status, Mode=OneWay}" Width="170" />
+        <DataGridTextColumn Header="Type" Binding="{Binding Model, Mode=OneWay}" Width="*" />
+        <DataGridTextColumn Header="Braiins OS" Binding="{Binding Firmware, Mode=OneWay}" Width="110" />
+        <DataGridTextColumn Header="Tuner" Binding="{Binding Tuner, Mode=OneWay}" Width="110" />
+        <DataGridTextColumn Header="Pool Group" Binding="{Binding Pools, Mode=OneWay}" Width="160" />
+        <DataGridTextColumn Header="Operation / Result" Binding="{Binding Operation, Mode=OneWay}" Width="220" />
       </DataGrid.Columns>
     </DataGrid>
 
@@ -123,7 +123,7 @@
       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock Text="ASIC Fleet Manager" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" Margin="2,0,12,0" />
         <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
-        <TextBlock Grid.Column="2" Foreground="{StaticResource MutedBrush}" Margin="12,0,3,0"><Run Text="{Binding Completed}"/><Run Text=" / "/><Run Text="{Binding Total}"/></TextBlock>
+        <TextBlock Grid.Column="2" Foreground="{StaticResource MutedBrush}" Margin="12,0,3,0"><Run Text="{Binding Completed, Mode=OneWay}"/><Run Text=" / "/><Run Text="{Binding Total, Mode=OneWay}"/></TextBlock>
       </Grid>
     </Border>
   </Grid>

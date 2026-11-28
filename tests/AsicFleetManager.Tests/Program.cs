@@ -32,4 +32,44 @@ catch (FormatException)
     // Ожидаемая защита от случайного запуска по всему IPv4 пространству.
 }
 
+var repositoryRoot = FindRepositoryRoot();
+var mainWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml"));
+Assert(mainWindowXaml.Contains("Value=\"{Binding ProgressPercent, Mode=OneWay}\"", StringComparison.Ordinal),
+    "ProgressBar должен читать ProgressPercent в режиме OneWay.");
+Assert(mainWindowXaml.Contains("{Binding ProgressPercent, Mode=OneWay, StringFormat=", StringComparison.Ordinal),
+    "Текстовая метка прогресса должна читать ProgressPercent в режиме OneWay.");
+Assert(CountOccurrences(mainWindowXaml, "{Binding Completed, Mode=OneWay}") == 2,
+    "Оба отображения Completed должны быть явно односторонними.");
+Assert(CountOccurrences(mainWindowXaml, "{Binding Total, Mode=OneWay}") == 2,
+    "Оба отображения Total должны быть явно односторонними.");
+Assert(mainWindowXaml.Contains("{Binding OnlineCount, Mode=OneWay}", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("{Binding SelectedCount, Mode=OneWay}", StringComparison.Ordinal),
+    "Read-only счётчики окна должны быть явно односторонними.");
+
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
+Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay mode.");
+
+static string FindRepositoryRoot()
+{
+    DirectoryInfo? directory = new(AppContext.BaseDirectory);
+    while (directory is not null)
+    {
+        if (File.Exists(Path.Combine(directory.FullName, "ASICFleetManager.sln")))
+            return directory.FullName;
+        directory = directory.Parent;
+    }
+
+    throw new DirectoryNotFoundException("Не найден корень репозитория ASICFleetManager.sln.");
+}
+
+static int CountOccurrences(string source, string value)
+{
+    var count = 0;
+    var offset = 0;
+    while ((offset = source.IndexOf(value, offset, StringComparison.Ordinal)) >= 0)
+    {
+        count++;
+        offset += value.Length;
+    }
+    return count;
+}
