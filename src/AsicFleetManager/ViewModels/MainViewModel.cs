@@ -5,10 +5,9 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Windows.Data;
+using System.Windows.Media;
 using AsicFleetManager.Core.Domain;
 using AsicFleetManager.Core.Services;
 using AsicFleetManager.Infrastructure;
@@ -22,6 +21,8 @@ public sealed class DeviceRow : INotifyPropertyChanged
     private int _hashrateDecimals = 1;
     private double? _hashrateThs;
     private double? _realtimeHashrateThs;
+    private MetricTrend _hashrateTrend;
+    private MetricTrend _realtimeHashrateTrend;
     private string _elapsedFormat = "Days";
     private bool _metricsInitialized;
     private readonly DateTime _capturedAtUtc = DateTime.UtcNow;
@@ -34,6 +35,8 @@ public sealed class DeviceRow : INotifyPropertyChanged
     public string Tuner => Snapshot.CurrentTuner == TunerType.Unknown ? "Неизвестно" : Snapshot.CurrentTuner.ToString();
     public double? HashrateThs => _hashrateThs;
     public double? RealtimeHashrateThs => _realtimeHashrateThs;
+    public Brush HashrateForeground => TrendBrush(_hashrateTrend);
+    public Brush RealtimeHashrateForeground => TrendBrush(_realtimeHashrateTrend);
     public long? ElapsedSeconds => CurrentElapsedSeconds;
     public string Hashrate => _hashrateThs is { } rate
         ? rate.ToString($"N{_hashrateDecimals}", CultureInfo.CurrentCulture)
@@ -76,11 +79,29 @@ public sealed class DeviceRow : INotifyPropertyChanged
 
     public void UpdateLiveMetrics(MinerLiveMetrics metrics)
     {
+        _hashrateTrend = CompareTrend(_hashrateThs, metrics.HashrateThs);
+        _realtimeHashrateTrend = CompareTrend(_realtimeHashrateThs, metrics.RealtimeHashrateThs);
         _hashrateThs = metrics.HashrateThs;
         _realtimeHashrateThs = metrics.RealtimeHashrateThs;
         OnPropertyChanged(nameof(Hashrate));
+        OnPropertyChanged(nameof(HashrateForeground));
         OnPropertyChanged(nameof(RealtimeHashrate));
+        OnPropertyChanged(nameof(RealtimeHashrateForeground));
     }
+
+    private static MetricTrend CompareTrend(double? previous, double? current) =>
+        previous is null || current is null ? MetricTrend.Neutral :
+        current > previous ? MetricTrend.Rising :
+        current < previous ? MetricTrend.Falling : MetricTrend.Neutral;
+
+    private static Brush TrendBrush(MetricTrend trend) => trend switch
+    {
+        MetricTrend.Rising => Brushes.Green,
+        MetricTrend.Falling => Brushes.Red,
+        _ => Brushes.Black
+    };
+
+    private enum MetricTrend { Neutral, Rising, Falling }
 
     public void RefreshElapsed() => OnPropertyChanged(nameof(Elapsed));
 
@@ -109,7 +130,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private CancellationTokenSource? _scanCancellation;
     private string _username = "root";
     private string _password = "";
-    private string _status = "Добавьте диапазон или импортируйте локальную сеть, затем нажмите Scan.";
+    private string _status = "Добавьте диапазон сканирования и нажмите Scan.";
     private string _pool1Url = "";
     private string _pool1WorkerPrefix = "";
     private string _pool1Password = "";
@@ -125,7 +146,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _total;
     private int _onlineCount;
     private int _selectedCount;
-    private int _scanConcurrency = 32;
+    private int _scanConcurrency = 64;
     private int _probeTimeoutSeconds = 5;
     private double _progressPercent;
     private bool _isScanning;
@@ -138,7 +159,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICollectionView DeviceView { get; }
     public DeviceTablePreferences TableSettings { get; }
     public IReadOnlyList<TunerType> TunerChoices { get; } = [TunerType.Continuous, TunerType.Normal];
-    public IReadOnlyList<int> ScanConcurrencyChoices { get; } = [8, 16, 32, 64];
+    public const int MaximumScanConcurrency = 512;
     public IReadOnlyList<int> ProbeTimeoutChoices { get; } = [3, 5, 7, 10, 15];
     public IReadOnlyList<int> HashrateDecimalsChoices { get; } = [0, 1, 2, 3];
     public IReadOnlyList<string> ElapsedFormatChoices { get; } = ["Days", "Hours"];
@@ -161,6 +182,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Pool3WorkerPrefix { get => _pool3WorkerPrefix; set => Set(ref _pool3WorkerPrefix, value); }
     public string Pool3Password { get => _pool3Password; set => Set(ref _pool3Password, value); }
     public ScanRangeEntry? SelectedRange { get => _selectedRange; set => Set(ref _selectedRange, value); }
+    public bool AreAllRangesEnabled
+    {
+        get => ScanRanges.Count > 0 && ScanRanges.All(range => range.IsEnabled);
+        set => SetAllRangesEnabled(value);
+    }
     public TunerType SelectedTuner { get => _selectedTuner; set => Set(ref _selectedTuner, value); }
     public int Completed { get => _completed; private set => Set(ref _completed, value); }
     public int Total { get => _total; private set => Set(ref _total, value); }
@@ -215,7 +241,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         get => _scanConcurrency;
         set
         {
-            var normalized = ScanConcurrencyChoices.Contains(value) ? value : 32;
+            var normalized = Math.Clamp(value, 1, MaximumScanConcurrency);
             if (_scanConcurrency == normalized) return;
             _scanConcurrency = normalized;
             PropertyChanged?.Invoke(this, new(nameof(ScanConcurrency)));
@@ -242,9 +268,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public RelayCommand CancelScanCommand { get; }
     public RelayCommand AddRangeCommand { get; }
     public RelayCommand RemoveRangeCommand { get; }
-    public RelayCommand EnableAllRangesCommand { get; }
-    public RelayCommand DisableAllRangesCommand { get; }
-    public RelayCommand AutoImportRangesCommand { get; }
     public RelayCommand CopyPoolsFromSelectedCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand ClearSelectionCommand { get; }
@@ -268,9 +291,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ApplyPoolsCommand = new(ApplyPoolsAsync, () => !IsScanning);
         AddRangeCommand = new(AddRange);
         RemoveRangeCommand = new(RemoveSelectedRange);
-        EnableAllRangesCommand = new(() => SetAllRangesEnabled(true));
-        DisableAllRangesCommand = new(() => SetAllRangesEnabled(false));
-        AutoImportRangesCommand = new(AutoImportLocalRanges);
         CopyPoolsFromSelectedCommand = new(CopyPoolsFromSelected);
         SelectAllCommand = new(() => RequestSelectAllGrid?.Invoke());
         ClearSelectionCommand = new(() => RequestClearGridSelection?.Invoke());
@@ -334,7 +354,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void SetAllRangesEnabled(bool enabled)
     {
         foreach (var range in ScanRanges) range.IsEnabled = enabled;
-        Status = enabled ? $"Включены все диапазоны ({ScanRanges.Count})." : "Все диапазоны отключены.";
+        PropertyChanged?.Invoke(this, new(nameof(AreAllRangesEnabled)));
     }
 
     private void ScanRanges_OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -343,10 +363,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
             foreach (ScanRangeEntry range in e.OldItems) range.PropertyChanged -= ScanRange_OnPropertyChanged;
         if (e.NewItems is not null)
             foreach (ScanRangeEntry range in e.NewItems) range.PropertyChanged += ScanRange_OnPropertyChanged;
+        PropertyChanged?.Invoke(this, new(nameof(AreAllRangesEnabled)));
         SaveLocalPreferences();
     }
 
-    private void ScanRange_OnPropertyChanged(object? sender, PropertyChangedEventArgs e) => SaveLocalPreferences();
+    private void ScanRange_OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ScanRangeEntry.IsEnabled))
+            PropertyChanged?.Invoke(this, new(nameof(AreAllRangesEnabled)));
+        SaveLocalPreferences();
+    }
 
     private void SaveLocalPreferences() => ApplicationPreferencesStore.Save(new ApplicationPreferences
     {
@@ -400,65 +426,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
             : $"Пулы скопированы с {source.Ip}; API не возвращает пароли, введите их заново при необходимости.";
     }
 
-    /// <summary>Imports bounded RFC1918 networks only; it never starts a scan.</summary>
-    private void AutoImportLocalRanges()
-    {
-        var discovered = new List<ScanRangeEntry>();
-        foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (adapter.OperationalStatus != OperationalStatus.Up ||
-                adapter.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
-                continue;
-
-            IPInterfaceProperties properties;
-            try { properties = adapter.GetIPProperties(); }
-            catch (NetworkInformationException) { continue; }
-
-            foreach (var unicast in properties.UnicastAddresses)
-            {
-                var address = unicast.Address;
-                var prefix = unicast.PrefixLength;
-                if (address.AddressFamily != AddressFamily.InterNetwork || prefix is < 20 or > 32 || !IsPrivateIpv4(address))
-                    continue;
-
-                var start = ToSortableIpv4(address) & (prefix == 0 ? 0u : uint.MaxValue << (32 - prefix));
-                var mask = prefix == 0 ? 0u : uint.MaxValue << (32 - prefix);
-                var end = start | ~mask;
-                var firstAddress = FromSortableIpv4(start).ToString();
-                var lastAddress = FromSortableIpv4(end).ToString();
-                if (discovered.Any(item => item.StartAddress == firstAddress && item.EndAddress == lastAddress)) continue;
-                discovered.Add(new ScanRangeEntry
-                {
-                    Label = adapter.Name,
-                    StartAddress = firstAddress,
-                    EndAddress = lastAddress
-                });
-            }
-        }
-
-        if (discovered.Count == 0)
-        {
-            Status = "Автоимпорт не нашёл активных приватных IPv4-сетей с размером /20–/32. Укажите диапазон вручную.";
-            return;
-        }
-
-        for (var index = ScanRanges.Count - 1; index >= 0; index--)
-            if (string.IsNullOrWhiteSpace(ScanRanges[index].StartAddress) && string.IsNullOrWhiteSpace(ScanRanges[index].EndAddress))
-                ScanRanges.RemoveAt(index);
-
-        var added = 0;
-        foreach (var range in discovered)
-        {
-            if (ScanRanges.Any(existing => existing.StartAddress == range.StartAddress && existing.EndAddress == range.EndAddress)) continue;
-            ScanRanges.Add(range);
-            added++;
-        }
-        SelectedRange = ScanRanges.LastOrDefault();
-        Status = added == 0
-            ? "Найденные локальные диапазоны уже есть в списке. Проверьте галочки и нажмите Scan."
-            : $"Автоимпортировано диапазонов: {added}. Проверьте список и нажмите Scan; сканирование само не запускается.";
-    }
-
     private async Task ScanAsync()
     {
         IPAddress[] addresses;
@@ -477,7 +444,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Status = $"Сканирование {Total} адресов…";
 
         var credentials = CurrentCredentials();
-        var concurrency = Math.Clamp(ScanConcurrency, 1, 64);
+        var concurrency = Math.Clamp(ScanConcurrency, 1, MaximumScanConcurrency);
         var timeoutSeconds = Math.Clamp(ProbeTimeoutSeconds, 2, 30);
         var scanCancellation = new CancellationTokenSource();
         _scanCancellation = scanCancellation;
@@ -663,8 +630,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var warning = desired == TunerType.Continuous
             ? "\n\nBOS 26.11+: Continuous Tuner отключает ступени DPS. Возможность проверяется отдельно на каждом ASIC."
             : "";
-        var preview = $"ПРЕДПРОСМОТР · Сменить режим на {desired}\n\nУстройств: {targets.Count}\n" +
-                      string.Join("\n", targets.Select(d => $"• {d.Ip} — {d.Model}, BOS {d.Firmware}; сейчас {d.Tuner}")) + warning +
+        var preview = BuildLimitedPreview(
+                          $"ПРЕДПРОСМОТР · Сменить режим на {desired}", targets.Count,
+                          targets.Select(d => $"• {d.Ip} — {d.Model}, BOS {d.Firmware}; сейчас {d.Tuner}"), 8) + warning +
                       "\n\nНикакие параметры не отправлены. Продолжить?";
         if (ConfirmBatch?.Invoke(preview) != true) { Status = "Операция отменена."; return; }
 
@@ -682,22 +650,23 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (targets.Count == 0) { Status = "Выберите онлайн-устройства в таблице (Ctrl/Shift) для операции."; return; }
         var poolInputs = new[]
         {
-            (Label: "Пул 1 · основной", Url: Pool1Url.Trim(), WorkerPrefix: Pool1WorkerPrefix.Trim(), Password: Pool1Password),
+            (Label: "Пул 1", Url: Pool1Url.Trim(), WorkerPrefix: Pool1WorkerPrefix.Trim(), Password: Pool1Password),
             (Label: "Пул 2", Url: Pool2Url.Trim(), WorkerPrefix: Pool2WorkerPrefix.Trim(), Password: Pool2Password),
             (Label: "Пул 3", Url: Pool3Url.Trim(), WorkerPrefix: Pool3WorkerPrefix.Trim(), Password: Pool3Password)
         };
         if (string.IsNullOrWhiteSpace(poolInputs[0].Url) || string.IsNullOrWhiteSpace(poolInputs[0].WorkerPrefix))
-        { Status = "Для основного пула укажите адрес и базовую часть worker."; return; }
+        { Status = "Для пула 1 укажите адрес и базовую часть worker."; return; }
         if (poolInputs.Any(pool => string.IsNullOrWhiteSpace(pool.Url) != string.IsNullOrWhiteSpace(pool.WorkerPrefix)))
         { Status = "Для каждого заполненного пула укажите и адрес, и базовую часть worker."; return; }
         var configuredPools = poolInputs.Where(pool => !string.IsNullOrWhiteSpace(pool.Url)).ToArray();
         if (configuredPools.Any(pool => !Uri.TryCreate(pool.Url, UriKind.Absolute, out _)))
         { Status = "Проверьте адреса пулов: ожидается полный Stratum URL."; return; }
 
-        var preview = $"ПРЕДПРОСМОТР · Назначение пулов\n\nУстройств: {targets.Count}\n" +
-                      string.Join("\n\n", targets.Select(device =>
-                          $"{device.Ip}:\n" + string.Join("\n", configuredPools.Select(pool =>
-                              $"{pool.Label}: {pool.Url} · worker {PoolWorkerNaming.Build(pool.WorkerPrefix, device.Snapshot.Address)}")))) +
+        var preview = BuildLimitedPreview(
+                          "ПРЕДПРОСМОТР · Назначение пулов", targets.Count,
+                          targets.Select(device =>
+                              $"{device.Ip}:\n" + string.Join("\n", configuredPools.Select(pool =>
+                                  $"{pool.Label}: {pool.Url} · worker {PoolWorkerNaming.Build(pool.WorkerPrefix, device.Snapshot.Address)}"))), 5) +
                       "\n\nБудет обновлена единственная существующая группа; если групп 0 или больше 1, устройство будет пропущено. Название существующей группы не меняется. Пароли не показываются в предпросмотре. Порядок пулов передаётся API, но сам по себе не гарантирует failover. Проверка выполняется повторным чтением URL/worker. Продолжить?";
         if (ConfirmBatch?.Invoke(preview) != true) { Status = "Операция отменена."; return; }
 
@@ -713,6 +682,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
             row.Operation = result.Success ? "Пулы подтверждены" : result.Message;
             return result;
         });
+    }
+
+    private static string BuildLimitedPreview(string title, int totalItems, IEnumerable<string> items, int maximumVisibleItems)
+    {
+        var visibleItems = items.Take(maximumVisibleItems).ToArray();
+        var omittedItems = Math.Max(0, totalItems - visibleItems.Length);
+        var omissionNote = omittedItems == 0 ? "" : $"\n… и ещё {omittedItems} устройств.";
+        return $"{title}\n\nУстройств: {totalItems}\n" + string.Join("\n", visibleItems) + omissionNote;
     }
 
     private async Task RunBatchAsync(IReadOnlyList<DeviceRow> targets, Func<DeviceRow, Task<DeviceOperationResult>> operation)
@@ -772,24 +749,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Snapshot = new MinerSnapshot { Address = address, Status = "Нет ответа", Error = message }
     };
 
-    private static bool IsPrivateIpv4(IPAddress address)
-    {
-        var bytes = address.GetAddressBytes();
-        return bytes[0] == 10 ||
-               (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) ||
-               (bytes[0] == 192 && bytes[1] == 168);
-    }
-
     private static uint ToSortableIpv4(IPAddress address)
     {
         var bytes = address.GetAddressBytes();
         return ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
     }
-
-    private static IPAddress FromSortableIpv4(uint value) => new(new byte[]
-    {
-        (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value
-    });
 
     private static string SafeMessage(Exception error) => error is HttpRequestException
         ? error.Message

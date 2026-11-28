@@ -96,7 +96,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
     public async Task<DeviceOperationResult> ApplyPoolProfileAsync(IPAddress address, MinerCredentials credentials, PoolProfile profile, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(profile.Primary.Url) || string.IsNullOrWhiteSpace(profile.Primary.Worker))
-            return new(address.ToString(), false, "Основной пул должен содержать URL и worker.");
+            return new(address.ToString(), false, "Пул 1 должен содержать URL и worker.");
 
         var requestedEndpoints = new[] { profile.Primary }.Concat(profile.Backups).ToArray();
         var usesStratumTls = requestedEndpoints.Any(endpoint =>

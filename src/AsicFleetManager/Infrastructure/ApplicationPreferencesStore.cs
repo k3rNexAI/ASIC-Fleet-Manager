@@ -6,7 +6,7 @@ namespace AsicFleetManager.Infrastructure;
 /// <summary>Непривилегированные пользовательские настройки приложения; секреты здесь не хранятся.</summary>
 public sealed class ApplicationPreferences
 {
-    public int ScanConcurrency { get; set; } = 32;
+    public int ScanConcurrency { get; set; } = 64;
     public int ProbeTimeoutSeconds { get; set; } = 5;
     public bool OnlySuccess { get; set; } = true;
     public bool MonitoringEnabled { get; set; } = true;
@@ -38,7 +38,7 @@ public static class ApplicationPreferencesStore
             if (!File.Exists(SettingsPath)) return new ApplicationPreferences();
             var preferences = JsonSerializer.Deserialize<ApplicationPreferences>(File.ReadAllText(SettingsPath), JsonOptions)
                               ?? new ApplicationPreferences();
-            if (preferences.ScanConcurrency is not (8 or 16 or 32 or 64)) preferences.ScanConcurrency = 32;
+            if (preferences.ScanConcurrency is < 1 or > 512) preferences.ScanConcurrency = 64;
             if (preferences.ProbeTimeoutSeconds is not (3 or 5 or 7 or 10 or 15)) preferences.ProbeTimeoutSeconds = 5;
             preferences.ScanRanges ??= [];
             return preferences;

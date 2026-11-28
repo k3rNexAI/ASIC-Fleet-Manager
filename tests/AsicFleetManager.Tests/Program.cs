@@ -81,6 +81,7 @@ catch (FormatException)
 var repositoryRoot = FindRepositoryRoot();
 var mainWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml"));
 var mainWindowCodeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml.cs"));
+var batchConfirmationXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "BatchConfirmationWindow.xaml"));
 var apiClientSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager.Core", "Services", "BraiinsRestApiClient.cs"));
 var settingsWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SettingsWindow.xaml"));
 var preferencesSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "DeviceTablePreferences.cs"));
@@ -125,10 +126,17 @@ Assert(mainWindowXaml.Contains("SelectionUnit=\"CellOrRowHeader\"", StringCompar
        mainWindowXaml.Contains("CanUserReorderColumns=\"True\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("ScrollViewer.HorizontalScrollBarVisibility=\"Auto\"", StringComparison.Ordinal),
     "Таблица должна поддерживать выделение/копирование ячеек, перемещение колонок и горизонтальную прокрутку.");
-Assert(mainWindowXaml.Contains("EnableAllRangesCommand", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("DisableAllRangesCommand", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("HeadersVisibility=\"None\"", StringComparison.Ordinal),
-    "Диапазоны должны иметь массовые кнопки выбора, а колонки чекбоксов и границ — без заголовков.");
+Assert(mainWindowXaml.Contains("AreAllRangesEnabled", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("AreAllRangesEnabled", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("EnableAllRangesCommand", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("DisableAllRangesCommand", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("AutoImport", StringComparison.Ordinal) &&
+       !mainViewModelSource.Contains("AutoImport", StringComparison.Ordinal) &&
+       !mainViewModelSource.Contains("NetworkInterface", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("HeadersVisibility=\"None\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("RowHeight=\"22\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("FontSize=\"10\"", StringComparison.Ordinal),
+    "Диапазоны должны управляться одним чекбоксом, быть компактными, а автоимпорт полностью отсутствовать в интерфейсе и ViewModel.");
 Assert(mainWindowXaml.Contains("Header=\"Пулы\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Header=\"Target\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Header=\"Тюнер\"", StringComparison.Ordinal) &&
@@ -136,11 +144,13 @@ Assert(mainWindowXaml.Contains("Header=\"Пулы\"", StringComparison.Ordinal) 
        mainWindowXaml.Contains("Применить тюнер", StringComparison.Ordinal),
     "Пулы, Target, Тюнер и Охлаждение должны быть отдельными блоками, настройка тюнера находится во вкладке Тюнер.");
 Assert(settingsWindowXaml.Contains("Header=\"Сканирование\"", StringComparison.Ordinal) &&
-       settingsWindowXaml.Contains("ScanConcurrencyChoices", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("Text=\"{Binding ScanConcurrency, UpdateSourceTrigger=PropertyChanged}\"", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("1–512", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("MaximumScanConcurrency = 512", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("ProbeTimeoutChoices", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("MonitoringEnabled", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("ScanConcurrencyChoices", StringComparison.Ordinal),
-    "Параметры скана и мониторинга должны находиться в окне настроек, а не в верхней панели.");
+    "Параллельность должна вводиться вручную в диапазоне 1–512 вместе с параметрами скана в окне настроек.");
 Assert(mainWindowXaml.Contains("TextWrapping=\"NoWrap\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("TextWrapping.NoWrap", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("ScrollViewer.HorizontalScrollBarVisibility=\"Auto\"", StringComparison.Ordinal),
@@ -160,6 +170,25 @@ Assert(mainViewModelSource.Contains("CopyPoolsFromSelected", StringComparison.Or
        mainViewModelSource.Contains("Pool1Password = Pool2Password = Pool3Password = \"\"", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("API не возвращает пароли", StringComparison.Ordinal),
     "Копирование пулов должно брать источник с одного ASIC и очищать неизвестные пароли.");
+Assert(mainViewModelSource.Contains("HashrateForeground", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RealtimeHashrateForeground", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("MetricTrend.Rising => Brushes.Green", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("MetricTrend.Falling => Brushes.Red", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Binding HashrateForeground", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Binding RealtimeHashrateForeground", StringComparison.Ordinal),
+    "Live-метрики обоих хешрейтов должны сравниваться с предыдущими значениями и окрашиваться по тренду.");
+Assert(batchConfirmationXaml.Contains("MaxHeight=\"560\"", StringComparison.Ordinal) &&
+       batchConfirmationXaml.Contains("VerticalScrollBarVisibility=\"Auto\"", StringComparison.Ordinal) &&
+       batchConfirmationXaml.Contains("IsCancel=\"True\"", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("BuildLimitedPreview", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("targets.Select(d =>", StringComparison.Ordinal),
+    "Окно предпросмотра должно иметь ограниченную высоту, прокрутку, кнопку отмены и показывать только ограниченный образец устройств.");
+Assert(mainWindowXaml.Contains("Pool1Password, UpdateSourceTrigger=PropertyChanged", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("Pool1PasswordBox", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("Основной", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("Text=\"ASIC Fleet Manager\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("VerticalContentAlignment=\"Center\" HorizontalContentAlignment=\"Center\"", StringComparison.Ordinal),
+    "Пароли пулов должны быть видимы, название пула и брендинг в футере удалены, а верхние кнопки выровнены.");
 
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
 Console.WriteLine("PASS: per-miner worker suffix format (ExpAP.05x + 10.1.10.34 -> ExpAP.05x10x34).");
@@ -172,6 +201,7 @@ Console.WriteLine("PASS: Braiins 5m and last_5s hashrate parsing/conversion to T
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
+Console.WriteLine("PASS: live hashrate trend colors, bounded preview, manual concurrency, compact ranges, and removed auto-import.");
 
 static string FindRepositoryRoot()
 {

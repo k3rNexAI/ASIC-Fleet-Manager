@@ -28,13 +28,7 @@ public partial class MainWindow : Window
             _columnHeaders[column] = column.Header?.ToString() ?? "";
 
         _viewModel = new MainViewModel();
-        _viewModel.ConfirmBatch = message => MessageBox.Show(
-            this,
-            message,
-            "Проверка массовой операции",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No) == MessageBoxResult.Yes;
+        _viewModel.ConfirmBatch = message => new BatchConfirmationWindow(message) { Owner = this }.ShowDialog() == true;
         _viewModel.RequestSelectAllGrid += () => DeviceGrid.SelectAll();
         _viewModel.RequestClearGridSelection += () =>
         {
@@ -322,12 +316,4 @@ public partial class MainWindow : Window
         settings.ShowDialog();
     }
 
-    private void Pool1PasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e) =>
-        _viewModel.Pool1Password = Pool1PasswordBox.Password;
-
-    private void Pool2PasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e) =>
-        _viewModel.Pool2Password = Pool2PasswordBox.Password;
-
-    private void Pool3PasswordBox_OnPasswordChanged(object sender, RoutedEventArgs e) =>
-        _viewModel.Pool3Password = Pool3PasswordBox.Password;
 }
