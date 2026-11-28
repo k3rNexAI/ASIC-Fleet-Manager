@@ -1,18 +1,12 @@
 <Window x:Class="AsicFleetManager.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Настройки ASIC Fleet Manager" Height="560" Width="680" MinHeight="500" MinWidth="600"
+        Title="Настройки ASIC Fleet Manager" Height="620" Width="700" MinHeight="540" MinWidth="620"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip">
   <TabControl Margin="12">
     <TabItem Header="Miner Login">
       <Grid Margin="16">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="*" />
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock Text="Miner Login" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14" />
         <TextBlock Grid.Row="1" Text="Пользователь" Foreground="{StaticResource MutedBrush}" />
         <TextBox Grid.Row="2" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" Margin="0,3,0,10" />
@@ -24,6 +18,25 @@
         <Button Grid.Row="4" Content="Готово" IsCancel="True" IsDefault="True" Width="90" HorizontalAlignment="Right" Margin="0,12,0,0" />
       </Grid>
     </TabItem>
+
+    <TabItem Header="Сканирование">
+      <StackPanel Margin="18">
+        <TextBlock Text="Параметры сканирования" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,14" />
+        <Grid Margin="0,0,0,12">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock Text="Одновременно опрашивать ASIC" VerticalAlignment="Center" Margin="0,0,8,10" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding ScanConcurrencyChoices, Mode=OneWay}" SelectedItem="{Binding ScanConcurrency, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" Margin="0,0,0,10" />
+          <TextBlock Grid.Row="1" Text="Тайм-аут ответа, секунд" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ProbeTimeoutChoices, Mode=OneWay}" SelectedItem="{Binding ProbeTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" />
+        </Grid>
+        <CheckBox Content="Показывать только успешно найденные майнеры" IsChecked="{Binding OnlySuccess, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,10" />
+        <CheckBox Content="Мониторинг real-time hashrate" IsChecked="{Binding MonitoringEnabled, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,6" />
+        <TextBlock Text="При отключении мониторинга новые запросы статистики прекращаются, а last_5s остаётся последним полученным значением. После повторного включения опрос возобновится." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="20,0,0,12" />
+        <TextBlock Text="Число параллельных запросов, тайм-аут, фильтр, режим мониторинга и список диапазонов сканирования сохраняются локально на этом компьютере. Учётные данные не сохраняются." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+      </StackPanel>
+    </TabItem>
+
     <TabItem Header="Таблица устройств">
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
@@ -40,20 +53,16 @@
             <CheckBox Content="Пулы и worker-ы" IsChecked="{Binding TableSettings.ShowPools, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Результат операции" IsChecked="{Binding TableSettings.ShowOperation, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
           </UniformGrid>
-
           <GroupBox Header="Формат вывода" Padding="10" Margin="0,0,0,12">
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <TextBlock Text="Знаков после запятой для TH/s" VerticalAlignment="Center" Margin="0,0,8,8" />
-              <ComboBox Grid.Column="1" ItemsSource="{Binding HashrateDecimalsChoices, Mode=OneWay}"
-                        SelectedItem="{Binding TableSettings.HashrateDecimals, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" Margin="0,0,0,8" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding HashrateDecimalsChoices, Mode=OneWay}" SelectedItem="{Binding TableSettings.HashrateDecimals, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" Margin="0,0,0,8" />
               <TextBlock Grid.Row="1" Text="Формат Elapsed" VerticalAlignment="Center" Margin="0,0,8,0" />
-              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ElapsedFormatChoices, Mode=OneWay}"
-                        SelectedItem="{Binding TableSettings.ElapsedFormat, UpdateSourceTrigger=PropertyChanged}" Width="180" HorizontalAlignment="Left" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ElapsedFormatChoices, Mode=OneWay}" SelectedItem="{Binding TableSettings.ElapsedFormat, UpdateSourceTrigger=PropertyChanged}" Width="180" HorizontalAlignment="Left" />
             </Grid>
           </GroupBox>
-
           <TextBlock Text="Перетаскивайте заголовки таблицы, чтобы изменить порядок столбцов; порядок сохраняется автоматически. Выделите ячейку или диапазон ячеек и нажмите Ctrl+C, чтобы скопировать значения без заголовков." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
         </StackPanel>
       </ScrollViewer>

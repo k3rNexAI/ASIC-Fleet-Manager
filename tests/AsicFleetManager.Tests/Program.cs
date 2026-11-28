@@ -85,6 +85,7 @@ var apiClientSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "Asic
 var settingsWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SettingsWindow.xaml"));
 var preferencesSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "DeviceTablePreferences.cs"));
 var tablePreferencesStore = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "Infrastructure", "DeviceTablePreferencesStore.cs"));
+var applicationPreferencesStore = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "Infrastructure", "ApplicationPreferencesStore.cs"));
 var mainViewModelSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "MainViewModel.cs"));
 Assert(mainWindowXaml.Contains("Value=\"{Binding ProgressPercent, Mode=OneWay}\"", StringComparison.Ordinal),
     "ProgressBar должен читать ProgressPercent в режиме OneWay.");
@@ -128,11 +129,33 @@ Assert(mainWindowXaml.Contains("EnableAllRangesCommand", StringComparison.Ordina
        mainWindowXaml.Contains("DisableAllRangesCommand", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("HeadersVisibility=\"None\"", StringComparison.Ordinal),
     "Диапазоны должны иметь массовые кнопки выбора, а колонки чекбоксов и границ — без заголовков.");
+Assert(mainWindowXaml.Contains("Header=\"Пулы\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Header=\"Target\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Header=\"Тюнер\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Header=\"Охлаждение\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Применить тюнер", StringComparison.Ordinal),
+    "Пулы, Target, Тюнер и Охлаждение должны быть отдельными блоками, настройка тюнера находится во вкладке Тюнер.");
+Assert(settingsWindowXaml.Contains("Header=\"Сканирование\"", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("ScanConcurrencyChoices", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("ProbeTimeoutChoices", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("MonitoringEnabled", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("ScanConcurrencyChoices", StringComparison.Ordinal),
+    "Параметры скана и мониторинга должны находиться в окне настроек, а не в верхней панели.");
+Assert(mainWindowXaml.Contains("TextWrapping=\"NoWrap\"", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("TextWrapping.NoWrap", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("ScrollViewer.HorizontalScrollBarVisibility=\"Auto\"", StringComparison.Ordinal),
+    "Строки данных не должны переноситься; если таблица шире окна, должна появляться горизонтальная прокрутка.");
 Assert(settingsWindowXaml.Contains("Header=\"Таблица устройств\"", StringComparison.Ordinal) &&
        preferencesSource.Contains("HashrateDecimals", StringComparison.Ordinal) &&
        preferencesSource.Contains("ElapsedFormat", StringComparison.Ordinal) &&
        tablePreferencesStore.Contains("device-table.json", StringComparison.Ordinal),
     "Настройки видимости/формата таблицы должны храниться отдельно от учётных данных.");
+Assert(applicationPreferencesStore.Contains("application-settings.json", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("ScanRanges", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("MonitoringEnabled", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("if (MonitoringEnabled)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("последнее полученное значение last_5s", StringComparison.Ordinal),
+    "Диапазоны и scan options должны сохраняться локально; при выключенном мониторинге last_5s остаётся последним семплом.");
 Assert(mainViewModelSource.Contains("CopyPoolsFromSelected", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("Pool1Password = Pool2Password = Pool3Password = \"\"", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("API не возвращает пароли", StringComparison.Ordinal),
@@ -148,6 +171,7 @@ Console.WriteLine("PASS: device table displays pool URLs/workers and supports pr
 Console.WriteLine("PASS: Braiins 5m and last_5s hashrate parsing/conversion to TH/s; elapsed uptime fallback and explicit zero.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
+Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
 
 static string FindRepositoryRoot()
 {

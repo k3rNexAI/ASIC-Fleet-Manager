@@ -99,7 +99,7 @@ public partial class MainWindow : Window
             TargetNullValue = ""
         };
         var elementStyle = new Style(typeof(TextBlock));
-        elementStyle.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap));
+        elementStyle.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.NoWrap));
         elementStyle.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
         elementStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(bindingPath) { Mode = BindingMode.OneWay }));
 

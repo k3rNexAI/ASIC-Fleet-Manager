@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
 using System.Net;
@@ -129,6 +130,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private double _progressPercent;
     private bool _isScanning;
     private bool _onlySuccess = true;
+    private bool _monitoringEnabled = true;
     private CancellationTokenSource? _liveMetricsCancellation;
 
     public ObservableCollection<ScanRangeEntry> ScanRanges { get; } = [];
@@ -189,19 +191,49 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _onlySuccess = value;
             PropertyChanged?.Invoke(this, new(nameof(OnlySuccess)));
             DeviceView.Refresh();
+            SaveLocalPreferences();
+        }
+    }
+
+    public bool MonitoringEnabled
+    {
+        get => _monitoringEnabled;
+        set
+        {
+            if (_monitoringEnabled == value) return;
+            _monitoringEnabled = value;
+            PropertyChanged?.Invoke(this, new(nameof(MonitoringEnabled)));
+            SaveLocalPreferences();
+            Status = value
+                ? "Мониторинг real-time hashrate включён."
+                : "Мониторинг отключён; показывается последнее полученное значение last_5s.";
         }
     }
 
     public int ScanConcurrency
     {
         get => _scanConcurrency;
-        set => Set(ref _scanConcurrency, ScanConcurrencyChoices.Contains(value) ? value : 32);
+        set
+        {
+            var normalized = ScanConcurrencyChoices.Contains(value) ? value : 32;
+            if (_scanConcurrency == normalized) return;
+            _scanConcurrency = normalized;
+            PropertyChanged?.Invoke(this, new(nameof(ScanConcurrency)));
+            SaveLocalPreferences();
+        }
     }
 
     public int ProbeTimeoutSeconds
     {
         get => _probeTimeoutSeconds;
-        set => Set(ref _probeTimeoutSeconds, ProbeTimeoutChoices.Contains(value) ? value : 5);
+        set
+        {
+            var normalized = ProbeTimeoutChoices.Contains(value) ? value : 5;
+            if (_probeTimeoutSeconds == normalized) return;
+            _probeTimeoutSeconds = normalized;
+            PropertyChanged?.Invoke(this, new(nameof(ProbeTimeoutSeconds)));
+            SaveLocalPreferences();
+        }
     }
 
     public AsyncRelayCommand ScanCommand { get; }
@@ -247,8 +279,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ApplyTunerCommand.ExecutionFailed += HandleCommandFailure;
         ApplyPoolsCommand.ExecutionFailed += HandleCommandFailure;
 
-        // Start empty: scanning must always be an explicit operator action.
-        AddRange();
+        var preferences = ApplicationPreferencesStore.Load();
+        _scanConcurrency = preferences.ScanConcurrency;
+        _probeTimeoutSeconds = preferences.ProbeTimeoutSeconds;
+        _onlySuccess = preferences.OnlySuccess;
+        _monitoringEnabled = preferences.MonitoringEnabled;
+        foreach (var savedRange in preferences.ScanRanges)
+            ScanRanges.Add(new ScanRangeEntry
+            {
+                IsEnabled = savedRange.IsEnabled,
+                Label = savedRange.Label ?? "",
+                StartAddress = savedRange.StartAddress ?? "",
+                EndAddress = savedRange.EndAddress ?? ""
+            });
+        if (ScanRanges.Count == 0) ScanRanges.Add(new ScanRangeEntry());
+        foreach (var range in ScanRanges) range.PropertyChanged += ScanRange_OnPropertyChanged;
+        ScanRanges.CollectionChanged += ScanRanges_OnCollectionChanged;
+        SelectedRange = ScanRanges.LastOrDefault();
+        SaveLocalPreferences();
     }
 
     public void SetPassword(string value) => Password = value;
@@ -288,6 +336,32 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var range in ScanRanges) range.IsEnabled = enabled;
         Status = enabled ? $"Включены все диапазоны ({ScanRanges.Count})." : "Все диапазоны отключены.";
     }
+
+    private void ScanRanges_OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems is not null)
+            foreach (ScanRangeEntry range in e.OldItems) range.PropertyChanged -= ScanRange_OnPropertyChanged;
+        if (e.NewItems is not null)
+            foreach (ScanRangeEntry range in e.NewItems) range.PropertyChanged += ScanRange_OnPropertyChanged;
+        SaveLocalPreferences();
+    }
+
+    private void ScanRange_OnPropertyChanged(object? sender, PropertyChangedEventArgs e) => SaveLocalPreferences();
+
+    private void SaveLocalPreferences() => ApplicationPreferencesStore.Save(new ApplicationPreferences
+    {
+        ScanConcurrency = ScanConcurrency,
+        ProbeTimeoutSeconds = ProbeTimeoutSeconds,
+        OnlySuccess = OnlySuccess,
+        MonitoringEnabled = MonitoringEnabled,
+        ScanRanges = ScanRanges.Select(range => new ScanRangePreference
+        {
+            IsEnabled = range.IsEnabled,
+            Label = range.Label,
+            StartAddress = range.StartAddress,
+            EndAddress = range.EndAddress
+        }).ToList()
+    });
 
     private void CopyPoolsFromSelected()
     {
@@ -516,26 +590,32 @@ public sealed class MainViewModel : INotifyPropertyChanged
             {
                 await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
                 var rows = Devices.Where(row => row.Snapshot.Error is null).ToArray();
-                await Task.WhenAll(rows.Select(async row =>
+                if (MonitoringEnabled)
                 {
-                    await concurrency.WaitAsync(cancellationToken);
-                    try
+                    await Task.WhenAll(rows.Select(async row =>
                     {
-                        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                        requestTimeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(ProbeTimeoutSeconds, 2, 30)));
-                        var metrics = await _api.GetLiveMetricsAsync(row.Snapshot.Address, CurrentCredentials(), requestTimeout.Token);
-                        await System.Windows.Application.Current.Dispatcher.InvokeAsync(() => row.UpdateLiveMetrics(metrics));
-                    }
-                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                    {
-                        // Window is closing or a new scan has started.
-                    }
-                    catch
-                    {
-                        // Keep the last successful 5-second sample; transient failures must not stop other miners' refreshes.
-                    }
-                    finally { concurrency.Release(); }
-                }));
+                        await concurrency.WaitAsync(cancellationToken);
+                        try
+                        {
+                            using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                            requestTimeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(ProbeTimeoutSeconds, 2, 30)));
+                            var metrics = await _api.GetLiveMetricsAsync(row.Snapshot.Address, CurrentCredentials(), requestTimeout.Token);
+                            await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                            {
+                                if (MonitoringEnabled) row.UpdateLiveMetrics(metrics);
+                            });
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            // Window is closing or a new scan has started.
+                        }
+                        catch
+                        {
+                            // Keep the last successful sample; transient failures must not stop other miners' refreshes.
+                        }
+                        finally { concurrency.Release(); }
+                    }));
+                }
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
                     foreach (var row in rows) row.RefreshElapsed();
