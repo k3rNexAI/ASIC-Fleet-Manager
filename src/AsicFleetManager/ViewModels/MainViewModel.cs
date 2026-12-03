@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Diagnostics;
 using System.ComponentModel;
 using System.Globalization;
 using System.Net;
@@ -21,6 +22,7 @@ public sealed class DeviceRow : INotifyPropertyChanged
     private int _hashrateDecimals = 1;
     private double? _hashrateThs;
     private double? _realtimeHashrateThs;
+    private double? _approximatePowerWatts;
     private MetricTrend _hashrateTrend;
     private MetricTrend _realtimeHashrateTrend;
     private string _elapsedFormat = "Days";
@@ -35,6 +37,21 @@ public sealed class DeviceRow : INotifyPropertyChanged
     public string Tuner => Snapshot.CurrentTuner == TunerType.Unknown ? "Неизвестно" : Snapshot.CurrentTuner.ToString();
     public double? HashrateThs => _hashrateThs;
     public double? RealtimeHashrateThs => _realtimeHashrateThs;
+    public int TargetSortUnit => Snapshot.TargetPowerWatts is not null ? 0 : Snapshot.TargetHashrateThs is not null ? 1 : 2;
+    public double? TargetSortValue => Snapshot.TargetPowerWatts ?? Snapshot.TargetHashrateThs;
+    public double? ApproximatePowerWatts => _approximatePowerWatts;
+    public int? WorkingFanCount => Snapshot.WorkingFanCount;
+    public string Target => Snapshot.TargetPowerWatts is { } watts
+        ? $"{watts.ToString("N0", CultureInfo.CurrentCulture)} W"
+        : Snapshot.TargetHashrateThs is { } ths
+            ? $"{ths.ToString("N1", CultureInfo.CurrentCulture)} TH/s"
+            : "—";
+    public string ApproximatePower => _approximatePowerWatts is { } watts
+        ? watts.ToString("N0", CultureInfo.CurrentCulture)
+        : "—";
+    public string Fans => Snapshot.WorkingFanCount is { } working && Snapshot.TotalFanCount is { } total
+        ? $"{working}/{total}"
+        : "—";
     public Brush HashrateForeground => TrendBrush(_hashrateTrend);
     public Brush RealtimeHashrateForeground => TrendBrush(_realtimeHashrateTrend);
     public long? ElapsedSeconds => CurrentElapsedSeconds;
@@ -70,10 +87,12 @@ public sealed class DeviceRow : INotifyPropertyChanged
         {
             _hashrateThs = Snapshot.HashrateThs;
             _realtimeHashrateThs = Snapshot.RealtimeHashrateThs;
+            _approximatePowerWatts = Snapshot.ApproximatePowerWatts;
             _metricsInitialized = true;
         }
         OnPropertyChanged(nameof(Hashrate));
         OnPropertyChanged(nameof(RealtimeHashrate));
+        OnPropertyChanged(nameof(ApproximatePower));
         OnPropertyChanged(nameof(Elapsed));
     }
 
@@ -83,10 +102,12 @@ public sealed class DeviceRow : INotifyPropertyChanged
         _realtimeHashrateTrend = CompareTrend(_realtimeHashrateThs, metrics.RealtimeHashrateThs);
         _hashrateThs = metrics.HashrateThs;
         _realtimeHashrateThs = metrics.RealtimeHashrateThs;
+        _approximatePowerWatts = metrics.ApproximatePowerWatts;
         OnPropertyChanged(nameof(Hashrate));
         OnPropertyChanged(nameof(HashrateForeground));
         OnPropertyChanged(nameof(RealtimeHashrate));
         OnPropertyChanged(nameof(RealtimeHashrateForeground));
+        OnPropertyChanged(nameof(ApproximatePower));
     }
 
     private static MetricTrend CompareTrend(double? previous, double? current) =>
@@ -433,6 +454,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try { addresses = ParseEnabledRanges().ToArray(); }
         catch (FormatException error) { Status = error.Message; return; }
 
+        var scanTimer = Stopwatch.StartNew();
         StopLiveMetricsRefresh();
         RequestClearGridSelection?.Invoke();
         _gridSelection.Clear();
@@ -516,19 +538,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var workerCount = Math.Min(concurrency, addresses.Length);
             await Task.WhenAll(Enumerable.Range(0, workerCount).Select(_ => ScanWorkerAsync()));
             await FlushProgressAsync(processed);
+            scanTimer.Stop();
             Status = scanToken.IsCancellationRequested
-                ? $"Сканирование остановлено: проверено {Completed}/{Total}; найдено онлайн {OnlineCount}."
-                : $"Сканирование завершено: {OnlineCount} онлайн из {Total}. Список отсортирован по IP.";
+                ? $"Сканирование остановлено: проверено {Completed}/{Total}; найдено онлайн {OnlineCount}; прошло {FormatScanDuration(scanTimer.Elapsed)}."
+                : $"Сканирование завершено: {OnlineCount} онлайн из {Total} за {FormatScanDuration(scanTimer.Elapsed)}. Список отсортирован по IP.";
         }
         catch (OperationCanceledException) when (scanToken.IsCancellationRequested)
         {
             await FlushProgressAsync(processed);
-            Status = $"Сканирование остановлено: проверено {Completed}/{Total}; найдено онлайн {OnlineCount}.";
+            scanTimer.Stop();
+            Status = $"Сканирование остановлено: проверено {Completed}/{Total}; найдено онлайн {OnlineCount}; прошло {FormatScanDuration(scanTimer.Elapsed)}.";
         }
         catch (Exception error)
         {
             await FlushProgressAsync(processed);
-            Status = $"Ошибка сканирования: {SafeMessage(error)}";
+            scanTimer.Stop();
+            Status = $"Ошибка сканирования за {FormatScanDuration(scanTimer.Elapsed)}: {SafeMessage(error)}";
         }
         finally
         {
@@ -538,6 +563,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (Devices.Any(row => row.Snapshot.Error is null)) StartLiveMetricsRefresh();
         }
     }
+
+    private static string FormatScanDuration(TimeSpan elapsed) => elapsed.TotalHours >= 1
+        ? $"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}"
+        : $"{(long)elapsed.TotalMinutes:00}:{elapsed.Seconds:00}";
 
     public void StopLiveMetricsRefresh() => _liveMetricsCancellation?.Cancel();
 

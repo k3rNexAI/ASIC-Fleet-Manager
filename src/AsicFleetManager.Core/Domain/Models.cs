@@ -28,6 +28,11 @@ public sealed record MinerSnapshot
     public int ApiMinor { get; init; }
     public double? HashrateThs { get; init; }
     public double? RealtimeHashrateThs { get; init; }
+    public double? TargetPowerWatts { get; init; }
+    public double? TargetHashrateThs { get; init; }
+    public double? ApproximatePowerWatts { get; init; }
+    public int? WorkingFanCount { get; init; }
+    public int? TotalFanCount { get; init; }
     public long? ElapsedSeconds { get; init; }
     public string? PoolGroupUid { get; init; }
     public string? PoolGroupName { get; init; }
@@ -50,7 +55,7 @@ public sealed record MinerSnapshot
 public sealed record PoolStatus(string Url, string Worker);
 
 /// <summary>Обновляемые значения скорости майнинга из Braiins GetMinerStats.</summary>
-public sealed record MinerLiveMetrics(double? HashrateThs, double? RealtimeHashrateThs);
+public sealed record MinerLiveMetrics(double? HashrateThs, double? RealtimeHashrateThs, double? ApproximatePowerWatts);
 
 /// <summary>Пул с пользовательским ярлыком роли; роль — настройка приложения, не поле Public API.</summary>
 public sealed record PoolEndpoint(string Label, string Url, string Worker, string Password);

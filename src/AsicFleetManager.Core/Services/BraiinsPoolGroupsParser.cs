@@ -27,7 +27,7 @@ public static class BraiinsPoolGroupsParser
             groups = json;
         }
         else if (json.ValueKind == JsonValueKind.Object &&
-                 json.TryGetProperty("pool_groups", out var wrappedGroups) &&
+                 (json.TryGetProperty("pool_groups", out var wrappedGroups) || json.TryGetProperty("poolGroups", out wrappedGroups)) &&
                  wrappedGroups.ValueKind == JsonValueKind.Array)
         {
             groups = wrappedGroups;

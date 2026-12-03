@@ -44,6 +44,7 @@
                     HeadersVisibility="None" GridLinesVisibility="Horizontal" RowHeaderWidth="0" SelectionUnit="FullRow" SelectionMode="Single"
                     FontSize="10" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True"
                     ScrollViewer.IsDeferredScrollingEnabled="False" RequestBringIntoView="RangeGrid_OnRequestBringIntoView"
+                    PreviewMouseMove="RangeGrid_OnPreviewMouseMove"
                     Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderThickness="0">
             <DataGrid.Resources>
               <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
@@ -146,6 +147,9 @@
             <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{Binding RealtimeHashrateForeground, Mode=OneWay}" /></Style>
           </DataGridTextColumn.ElementStyle>
         </DataGridTextColumn>
+        <DataGridTextColumn Header="Target" SortMemberPath="TargetSortValue" Binding="{Binding Target, Mode=OneWay}" Width="115" />
+        <DataGridTextColumn Header="Потребление (≈ W)" SortMemberPath="ApproximatePowerWatts" Binding="{Binding ApproximatePower, Mode=OneWay}" Width="145" />
+        <DataGridTextColumn Header="Fans (работают/всего)" SortMemberPath="WorkingFanCount" Binding="{Binding Fans, Mode=OneWay}" Width="145" />
         <DataGridTextColumn Header="Elapsed" SortMemberPath="ElapsedSeconds" Binding="{Binding Elapsed, Mode=OneWay}" Width="120" />
         <DataGridTextColumn Header="Operation / Result" SortMemberPath="Operation" Binding="{Binding Operation, Mode=OneWay}" Width="180" />
       </DataGrid.Columns>

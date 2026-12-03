@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        var version = typeof(MainWindow).Assembly.GetName().Version;
+        Title = $"ASIC Fleet Manager v{version?.ToString(3) ?? "0.0.0"}";
         foreach (var column in DeviceGrid.Columns)
             _columnHeaders[column] = column.Header?.ToString() ?? "";
 
@@ -228,6 +230,13 @@ public partial class MainWindow : Window
             if (field == nameof(DeviceRow.Firmware)) return CompareText(left.Firmware, right.Firmware);
             if (field == nameof(DeviceRow.Tuner)) return CompareText(left.Tuner, right.Tuner);
             if (field == nameof(DeviceRow.HashrateThs)) return CompareNullable(left.Snapshot.HashrateThs, right.Snapshot.HashrateThs);
+            if (field == nameof(DeviceRow.TargetSortValue))
+            {
+                var unitOrder = left.TargetSortUnit.CompareTo(right.TargetSortUnit);
+                return unitOrder != 0 ? unitOrder : CompareNullable(left.TargetSortValue, right.TargetSortValue);
+            }
+            if (field == nameof(DeviceRow.ApproximatePowerWatts)) return CompareNullable(left.ApproximatePowerWatts, right.ApproximatePowerWatts);
+            if (field == nameof(DeviceRow.WorkingFanCount)) return CompareNullable(left.WorkingFanCount, right.WorkingFanCount);
             if (field == nameof(DeviceRow.RealtimeHashrateThs)) return CompareNullable(left.RealtimeHashrateThs, right.RealtimeHashrateThs);
             if (field == nameof(DeviceRow.ElapsedSeconds)) return CompareNullable(left.Snapshot.ElapsedSeconds, right.Snapshot.ElapsedSeconds);
             if (field == nameof(DeviceRow.Status)) return CompareText(left.Status, right.Status);
@@ -321,6 +330,15 @@ public partial class MainWindow : Window
     {
         var settings = new SettingsWindow(_viewModel) { Owner = this };
         settings.ShowDialog();
+    }
+
+    private void RangeGrid_OnPreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(RangeGrid, e.OriginalSource as DependencyObject) is DataGridRow { Item: not null } row &&
+            !ReferenceEquals(RangeGrid.SelectedItem, row.Item))
+        {
+            RangeGrid.SelectedItem = row.Item;
+        }
     }
 
     private void RangeGrid_OnRequestBringIntoView(object sender, RequestBringIntoViewEventArgs e)

@@ -11,12 +11,14 @@
 
 - Login: `POST /api/v1/auth/login` с username/password; ответ содержит token.
 - Чтение майнера: `GET /api/v1/miner/details`.
-- Hashrate: `GET /api/v1/miner/stats`; `miner_stats.real_hashrate.last_5m.gigahash_per_second` конвертируется в TH/s, а `last_5s` выводится отдельным real-time значением. Таблица повторно запрашивает статистику онлайн-устройств каждые 10 секунд с ограничением восьми одновременных запросов.
+- Hashrate и потребление: `GET /api/v1/miner/stats`; `miner_stats.real_hashrate.last_5m.gigahash_per_second` конвертируется в TH/s, `last_5s` выводится отдельно, а `power_stats.approximated_consumption.watt` отображается как приблизительное потребление. Таблица повторно запрашивает эти статистики онлайн-устройств каждые 10 секунд с ограничением восьми одновременных запросов.
 - При каждом новом live-ответе `DeviceRow` сравнивает оба хешрейта с предыдущим значением: повышение отображается зелёным, снижение — красным, отсутствие изменения/начального сравнения сохраняет стандартный цвет.
 - Elapsed: `system_uptime_s` из miner details; поддерживается legacy `system_uptime`. Поля `bosminer_uptime_s` не используются, чтобы отображаемое время соответствовало uptime операционной системы ASIC.
 - Модель ASIC берётся из актуального строкового поля `miner_identity.miner_model`; если его нет, парсер поддерживает `miner_identity.name`, `miner_identity.model` и legacy-поля верхнего уровня. Snake_case и camelCase имена полей нормализуются.
 - Чтение возможностей: `GET /api/v1/configuration/constraints`; continuous tuner определяется через `tuner_constraints.tuner_types`.
-- Чтение конфигурации: `GET /api/v1/configuration/miner`; текущий тип — `tuner.tuner_type`.
+- Чтение конфигурации: `GET /api/v1/configuration/miner`; текущий тип — `tuner.tuner_type`, а `pool_groups` в этом же ответе используют для инвентаря пулов вместо отдельного `GET /api/v1/pools/`. Независимые чтения после login выполняются параллельно.
+- Текущий tuner target: `GET /api/v1/performance/tuner-state`; используется `power_target_mode_state.current_target.watt` либо `hashrate_target_mode_state.current_target.terahash_per_second` в зависимости от активного режима. Значения мощности и TH/s не смешиваются.
+- Вентиляторы: `GET /api/v1/cooling/state`; `fans[].rpm > 0` считается работающим вентилятором. API не предоставляет отдельный булев статус исправности; UI выводит отношение работающих вентиляторов к количеству entries `fans`. Если endpoint недоступен, отображается `—`, а не `0/0`.
 - Задать тип: `PUT /api/v1/performance/tuner-type` с JSON `{ "tuner_type": 2 }` для CONTINUOUS или `1` для NORMAL. Успешный ответ содержит выбранный tuner_type. `save_action` в REST схеме устарел и игнорируется.
 - Пулы: `GET /api/v1/pools/`, `POST /api/v1/pools/`, `PUT /api/v1/pools/batch`, `PUT /api/v1/pools/{uid}`. `GET /api/v1/pools/` возвращает top-level JSON array pool groups с `pools[].url` и `pools[].user`; parser поддерживает этот формат и обёрнутый `pool_groups` array. Эта версия приложения использует чтение и update existing-group route `PUT /api/v1/pools/{uid}`.
 - При обновлении группы REST body должен содержать `name`, `pools` и при наличии `load_balance_strategy`, но group UID задаётся только в URL. При создании UID не передают; создание пока намеренно не реализовано.
@@ -50,6 +52,9 @@ BOS 26.11 Public API добавляет выбор tuner type. Клиент не
 - Braiins OS 26.11 release notes: https://academy.braiins.com/braiins-os/whats-new
 - Continuous Tuner и взаимодействие с DPS: https://academy.braiins.com/braiins-os/continuous-tuning
 - Braiins Public REST OpenAPI: https://developer.braiins-os.com/latest/openapi.html
+- Официальная схема stats: https://raw.githubusercontent.com/braiins/bos-plus-api/main/proto/bos/v1/miner.proto
+- Официальная схема fan state: https://raw.githubusercontent.com/braiins/bos-plus-api/main/proto/bos/v1/cooling.proto
+- Официальная схема tuner target/state: https://raw.githubusercontent.com/braiins/bos-plus-api/main/proto/bos/v1/performance.proto
 - Официальная protobuf-схема miner details (`miner_identity.miner_model` и system uptime): https://github.com/braiins/bos-plus-api/blob/main/proto/bos/v1/miner.proto
 - Официальные protobuf pool contract: https://github.com/braiins/bos-plus-api/blob/main/proto/bos/v1/pool.proto
 - Официальные protobuf tuner/performance contract: https://github.com/braiins/bos-plus-api/blob/main/proto/bos/v1/performance.proto

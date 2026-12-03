@@ -52,6 +52,10 @@ const string wrappedPoolJson = """{"pool_groups":[{"uid":"wrapped-1","pools":[{"
 using var wrappedPoolDocument = JsonDocument.Parse(wrappedPoolJson);
 Assert(BraiinsPoolGroupsParser.Parse(wrappedPoolDocument.RootElement).Single().Pools.Single().Worker == "backup-worker",
     "Pool group parser must continue supporting the pool_groups object wrapper.");
+const string camelWrappedPoolJson = """{"poolGroups":[{"uid":"camel-1","pools":[{"url":"stratum+tcp://camel.example:3333","user":"camel-worker"}]}]}""";
+using var camelWrappedPoolDocument = JsonDocument.Parse(camelWrappedPoolJson);
+Assert(BraiinsPoolGroupsParser.Parse(camelWrappedPoolDocument.RootElement).Single().Pools.Single().Worker == "camel-worker",
+    "Pool group parser must accept camelCase wrappers from protobuf JSON mapping.");
 
 const string statsJson = """{"miner_stats":{"real_hashrate":{"last_5s":{"gigahash_per_second":125000},"last_5m":{"gigahash_per_second":118750}}}}""";
 using var statsDocument = JsonDocument.Parse(statsJson);
@@ -59,6 +63,31 @@ Assert(BraiinsMetricsParser.ReadHashrateThs(statsDocument.RootElement) == 118.75
     "The 5-minute Braiins GH/s sample must convert to TH/s without losing precision.");
 Assert(BraiinsMetricsParser.ReadRealtimeHashrateThs(statsDocument.RootElement) == 125,
     "The documented last_5s GH/s sample must be exposed separately as real-time TH/s.");
+const string powerStatsJson = """{"power_stats":{"approximated_consumption":{"watt":3250}}}""";
+using var powerStatsDocument = JsonDocument.Parse(powerStatsJson);
+Assert(BraiinsMetricsParser.ReadApproximatePowerWatts(powerStatsDocument.RootElement) == 3250,
+    "Approximated consumption must be read from power_stats.approximated_consumption.watt.");
+const string camelPowerStatsJson = """{"powerStats":{"approximatedConsumption":{"watt":3100}}}""";
+using var camelPowerStatsDocument = JsonDocument.Parse(camelPowerStatsJson);
+Assert(BraiinsMetricsParser.ReadApproximatePowerWatts(camelPowerStatsDocument.RootElement) == 3100,
+    "Approximated consumption parser must accept camelCase JSON fields.");
+const string powerTargetJson = """{"power_target_mode_state":{"current_target":{"watt":2800}}}""";
+using var powerTargetDocument = JsonDocument.Parse(powerTargetJson);
+var powerTarget = BraiinsTelemetryParser.ReadTarget(powerTargetDocument.RootElement);
+Assert(powerTarget.PowerWatts == 2800 && powerTarget.HashrateThs is null,
+    "Power target must remain in watts and not be converted to hashrate.");
+const string hashrateTargetJson = """{"hashrateTargetModeState":{"currentTarget":{"terahashPerSecond":120.5}}}""";
+using var hashrateTargetDocument = JsonDocument.Parse(hashrateTargetJson);
+var hashrateTarget = BraiinsTelemetryParser.ReadTarget(hashrateTargetDocument.RootElement);
+Assert(hashrateTarget.HashrateThs == 120.5 && hashrateTarget.PowerWatts is null,
+    "Hashrate target must accept camelCase and remain in TH/s.");
+const string coolingJson = """{"fans":[{"position":1,"rpm":3000},{"position":2,"rpm":0},{"position":3,"rpm":4500}]}""";
+using var coolingDocument = JsonDocument.Parse(coolingJson);
+var fanCounts = BraiinsTelemetryParser.ReadFanCounts(coolingDocument.RootElement);
+Assert(fanCounts is { Working: 2, Total: 3 },
+    "Only fans reporting RPM greater than zero are counted as running.");
+Assert(BraiinsTelemetryParser.ReadFanCounts(JsonDocument.Parse("{}").RootElement) is null,
+    "Unavailable cooling state must remain distinct from a zero-fan response.");
 const string camelCaseStatsJson = """{"minerStats":{"realHashrate":{"last5s":{"gigahashPerSecond":1000},"last_5m":{"gigahash_per_second":2000}}}}""";
 using var camelCaseStatsDocument = JsonDocument.Parse(camelCaseStatsJson);
 Assert(BraiinsMetricsParser.ReadHashrateThs(camelCaseStatsDocument.RootElement) == 2 &&
@@ -101,6 +130,7 @@ var mainWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicF
 var mainWindowCodeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml.cs"));
 var batchConfirmationXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "BatchConfirmationWindow.xaml"));
 var apiClientSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager.Core", "Services", "BraiinsRestApiClient.cs"));
+var csprojSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "AsicFleetManager.csproj"));
 var settingsWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SettingsWindow.xaml"));
 var preferencesSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "DeviceTablePreferences.cs"));
 var tablePreferencesStore = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "Infrastructure", "DeviceTablePreferencesStore.cs"));
@@ -174,6 +204,23 @@ Assert(mainWindowXaml.Contains("TextWrapping=\"NoWrap\"", StringComparison.Ordin
        mainWindowCodeBehind.Contains("TextWrapping.NoWrap", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("ScrollViewer.HorizontalScrollBarVisibility=\"Auto\"", StringComparison.Ordinal),
     "Строки данных не должны переноситься; если таблица шире окна, должна появляться горизонтальная прокрутка.");
+Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortValue\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Потребление (≈ W)", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Fans (работают/всего)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("FormatScanDuration(scanTimer.Elapsed)", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
+    "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
+Assert(csprojSource.Contains("<Version>0.4.0</Version>", StringComparison.Ordinal) &&
+       csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
+       csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
+    "Единственный источник версии должен быть csproj Version, а версия сборки отображается в заголовке окна.");
+Assert(apiClientSource.Contains("/api/v1/performance/tuner-state", StringComparison.Ordinal) &&
+       apiClientSource.Contains("/api/v1/cooling/state", StringComparison.Ordinal) &&
+       apiClientSource.Contains("BraiinsPoolGroupsParser.Parse(configuration?.RootElement)", StringComparison.Ordinal) &&
+       !apiClientSource.Contains("var pools = await TryGetJsonAsync(address, \"/api/v1/pools/\"", StringComparison.Ordinal),
+    "Скан читает текущие target/fans и переиспользует pool_groups из configuration вместо отдельного pool GET.");
 Assert(settingsWindowXaml.Contains("Header=\"Таблица устройств\"", StringComparison.Ordinal) &&
        preferencesSource.Contains("HashrateDecimals", StringComparison.Ordinal) &&
        preferencesSource.Contains("FontSize", StringComparison.Ordinal) &&
@@ -246,7 +293,8 @@ Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay 
 Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedicated button.");
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
-Console.WriteLine("PASS: Braiins 5m and last_5s hashrate parsing/conversion to TH/s; system uptime priority, legacy field, and no bosminer fallback.");
+Console.WriteLine("PASS: Braiins hashrate, approximate power, power/hashrate targets, fan RPM counts, and system uptime parsing.");
+Console.WriteLine("PASS: 0.4.0 version source/title, scan duration, target/power/fan columns, and hover range selection regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

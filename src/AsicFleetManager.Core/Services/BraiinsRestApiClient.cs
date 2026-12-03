@@ -24,11 +24,23 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
     public async Task<MinerSnapshot> ProbeAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken)
     {
         var token = await LoginAsync(address, credentials, cancellationToken);
-        using var details = await GetJsonAsync(address, "/api/v1/miner/details", token, cancellationToken);
-        using var constraints = await TryGetJsonAsync(address, "/api/v1/configuration/constraints", token, cancellationToken);
-        using var configuration = await TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
-        using var pools = await TryGetJsonAsync(address, "/api/v1/pools/", token, cancellationToken);
-        using var statistics = await TryGetJsonAsync(address, "/api/v1/miner/stats", token, cancellationToken);
+
+        // These read-only API resources are independent after login; fan them out to reduce scan latency.
+        // Optional endpoints are tolerant of older firmware via TryGetJsonAsync.
+        var detailsTask = GetJsonAsync(address, "/api/v1/miner/details", token, cancellationToken);
+        var constraintsTask = TryGetJsonAsync(address, "/api/v1/configuration/constraints", token, cancellationToken);
+        var configurationTask = TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
+        var statisticsTask = TryGetJsonAsync(address, "/api/v1/miner/stats", token, cancellationToken);
+        var tunerStateTask = TryGetJsonAsync(address, "/api/v1/performance/tuner-state", token, cancellationToken);
+        var coolingStateTask = TryGetJsonAsync(address, "/api/v1/cooling/state", token, cancellationToken);
+        await Task.WhenAll(new Task[] { detailsTask, constraintsTask, configurationTask, statisticsTask, tunerStateTask, coolingStateTask });
+
+        using var details = await detailsTask;
+        using var constraints = await constraintsTask;
+        using var configuration = await configurationTask;
+        using var statistics = await statisticsTask;
+        using var tunerState = await tunerStateTask;
+        using var coolingState = await coolingStateTask;
 
         var root = details.RootElement;
         var firmware = FirstString(root, "bos_version", "current") ??
@@ -38,8 +50,11 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         var model = BraiinsMinerDetailsParser.ReadModel(root) ?? "Неизвестная модель";
         var supported = ReadTunerTypes(constraints?.RootElement);
         var current = ReadCurrentTuner(configuration?.RootElement);
-        var poolGroups = BraiinsPoolGroupsParser.Parse(pools?.RootElement);
+        // configuration/miner already includes pool_groups; avoid a separate pools endpoint during scans.
+        var poolGroups = BraiinsPoolGroupsParser.Parse(configuration?.RootElement);
         var pool = poolGroups.FirstOrDefault();
+        var target = BraiinsTelemetryParser.ReadTarget(tunerState?.RootElement);
+        var fans = BraiinsTelemetryParser.ReadFanCounts(coolingState?.RootElement);
 
         return new MinerSnapshot
         {
@@ -53,6 +68,11 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             ApiMinor = ReadInt(root, "api_version", "minor"),
             HashrateThs = BraiinsMetricsParser.ReadHashrateThs(statistics?.RootElement),
             RealtimeHashrateThs = BraiinsMetricsParser.ReadRealtimeHashrateThs(statistics?.RootElement),
+            TargetPowerWatts = target.PowerWatts,
+            TargetHashrateThs = target.HashrateThs,
+            ApproximatePowerWatts = BraiinsMetricsParser.ReadApproximatePowerWatts(statistics?.RootElement),
+            WorkingFanCount = fans?.Working,
+            TotalFanCount = fans?.Total,
             ElapsedSeconds = BraiinsMetricsParser.ReadElapsedSeconds(root),
             PoolGroupUid = pool?.Uid,
             PoolGroupName = pool?.Name,
@@ -66,7 +86,8 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         using var statistics = await TryGetJsonAsync(address, "/api/v1/miner/stats", token, cancellationToken);
         return new(
             BraiinsMetricsParser.ReadHashrateThs(statistics?.RootElement),
-            BraiinsMetricsParser.ReadRealtimeHashrateThs(statistics?.RootElement));
+            BraiinsMetricsParser.ReadRealtimeHashrateThs(statistics?.RootElement),
+            BraiinsMetricsParser.ReadApproximatePowerWatts(statistics?.RootElement));
     }
 
     public async Task<DeviceOperationResult> SetTunerAsync(IPAddress address, MinerCredentials credentials, TunerType tunerType, CancellationToken cancellationToken)

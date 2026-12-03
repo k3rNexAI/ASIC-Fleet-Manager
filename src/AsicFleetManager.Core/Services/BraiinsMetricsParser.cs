@@ -22,6 +22,17 @@ public static class BraiinsMetricsParser
     /// <summary>Returns the documented last_5s rate, or null when unavailable (no fallback to stale windows).</summary>
     public static double? ReadRealtimeHashrateThs(JsonElement? statistics) => ReadWindowThs(statistics, "last_5s");
 
+    /// <summary>Reads Braiins' explicitly approximated power consumption in watts.</summary>
+    public static double? ReadApproximatePowerWatts(JsonElement? statistics)
+    {
+        if (statistics is not { ValueKind: JsonValueKind.Object } root ||
+            !TryGetProperty(root, out var powerStats, "power_stats", "powerStats") ||
+            !TryGetProperty(powerStats, out var consumption, "approximated_consumption", "approximatedConsumption") ||
+            !TryGetProperty(consumption, out var watts, "watt", "watts") ||
+            !TryReadDouble(watts, out var value)) return null;
+        return double.IsFinite(value) && value >= 0 ? value : null;
+    }
+
     /// <summary>
     /// Возвращает время работы системы ASIC в секундах из system_uptime_s.
     /// Поддерживает legacy system_uptime; uptime bosminer намеренно не используется.
