@@ -13,6 +13,9 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
     private bool _showTuner = true;
     private bool _showHashrate = true;
     private bool _showRealtimeHashrate = true;
+    private bool _showTarget = true;
+    private bool _showApproximatePower = true;
+    private bool _showFans = true;
     private bool _showElapsed = true;
     private bool _showPoolUrls = true;
     private bool _showPoolWorkers = true;
@@ -29,6 +32,9 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
     public bool ShowTuner { get => _showTuner; set => Set(ref _showTuner, value); }
     public bool ShowHashrate { get => _showHashrate; set => Set(ref _showHashrate, value); }
     public bool ShowRealtimeHashrate { get => _showRealtimeHashrate; set => Set(ref _showRealtimeHashrate, value); }
+    public bool ShowTarget { get => _showTarget; set => Set(ref _showTarget, value); }
+    public bool ShowApproximatePower { get => _showApproximatePower; set => Set(ref _showApproximatePower, value); }
+    public bool ShowFans { get => _showFans; set => Set(ref _showFans, value); }
     public bool ShowElapsed { get => _showElapsed; set => Set(ref _showElapsed, value); }
     public bool ShowPoolUrls { get => _showPoolUrls; set => Set(ref _showPoolUrls, value); }
     public bool ShowPoolWorkers { get => _showPoolWorkers; set => Set(ref _showPoolWorkers, value); }

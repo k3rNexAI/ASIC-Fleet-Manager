@@ -10,6 +10,10 @@ public static class BraiinsTelemetryParser
     {
         if (document is not { ValueKind: JsonValueKind.Object } root) return (null, null);
 
+        // GetTunerStateResponse wraps its oneof mode data in mode_state.
+        if (TryGetProperty(root, out var modeState, "mode_state", "modeState"))
+            root = modeState;
+
         if (TryGetProperty(root, out var powerMode, "power_target_mode_state", "powerTargetModeState") &&
             TryGetProperty(powerMode, out var powerTarget, "current_target", "currentTarget") &&
             TryGetProperty(powerTarget, out var watts, "watt", "watts") && TryReadDouble(watts, out var power) &&
@@ -21,6 +25,26 @@ public static class BraiinsTelemetryParser
             TryReadDouble(ths, out var hashrate) && double.IsFinite(hashrate) && hashrate >= 0)
             return (null, hashrate);
 
+        // configuration/miner exposes the configured target under tuner.
+        if (!TryGetProperty(root, out var tuner, "tuner")) return (null, null);
+        var mode = TryGetProperty(tuner, out var tunerMode, "tuner_mode", "tunerMode") ? tunerMode.ToString() : "";
+        var configuredPowerValue = 0d;
+        var configuredHashrateValue = 0d;
+        var hasPower = TryGetProperty(tuner, out var configuredPower, "power_target", "powerTarget") &&
+                       TryGetProperty(configuredPower, out var configuredWatts, "watt", "watts") &&
+                       TryReadDouble(configuredWatts, out configuredPowerValue) &&
+                       double.IsFinite(configuredPowerValue) && configuredPowerValue >= 0;
+        var hasHashrate = TryGetProperty(tuner, out var configuredHashrate, "hashrate_target", "hashrateTarget") &&
+                          TryGetProperty(configuredHashrate, out var configuredThs, "terahash_per_second", "terahashPerSecond") &&
+                          TryReadDouble(configuredThs, out configuredHashrateValue) &&
+                          double.IsFinite(configuredHashrateValue) && configuredHashrateValue >= 0;
+
+        if ((mode is "1" or "TUNER_MODE_POWER_TARGET" or "POWER_TARGET") && hasPower)
+            return (configuredPowerValue, null);
+        if ((mode is "2" or "TUNER_MODE_HASHRATE_TARGET" or "HASHRATE_TARGET") && hasHashrate)
+            return (null, configuredHashrateValue);
+        if (hasPower) return (configuredPowerValue, null);
+        if (hasHashrate) return (null, configuredHashrateValue);
         return (null, null);
     }
 

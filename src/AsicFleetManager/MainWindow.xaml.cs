@@ -133,6 +133,9 @@ public partial class MainWindow : Window
                 nameof(DeviceRow.Tuner) => _viewModel.TableSettings.ShowTuner,
                 nameof(DeviceRow.HashrateThs) => _viewModel.TableSettings.ShowHashrate,
                 nameof(DeviceRow.RealtimeHashrateThs) => _viewModel.TableSettings.ShowRealtimeHashrate,
+                nameof(DeviceRow.TargetSortValue) => _viewModel.TableSettings.ShowTarget,
+                nameof(DeviceRow.ApproximatePowerWatts) => _viewModel.TableSettings.ShowApproximatePower,
+                nameof(DeviceRow.WorkingFanCount) => _viewModel.TableSettings.ShowFans,
                 nameof(DeviceRow.ElapsedSeconds) => _viewModel.TableSettings.ShowElapsed,
                 nameof(DeviceRow.Operation) => _viewModel.TableSettings.ShowOperation,
                 _ when column.SortMemberPath?.StartsWith("PoolUrl:", StringComparison.Ordinal) == true => _viewModel.TableSettings.ShowPoolUrls,
@@ -339,6 +342,12 @@ public partial class MainWindow : Window
         {
             RangeGrid.SelectedItem = row.Item;
         }
+    }
+
+    private void RangeGrid_OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(RangeGrid, e.OriginalSource as DependencyObject) is DataGridRow { Item: not null } row)
+            RangeGrid.SelectedItem = row.Item;
     }
 
     private void RangeGrid_OnRequestBringIntoView(object sender, RequestBringIntoViewEventArgs e)

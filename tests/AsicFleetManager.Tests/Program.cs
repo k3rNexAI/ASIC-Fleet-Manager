@@ -81,6 +81,26 @@ using var hashrateTargetDocument = JsonDocument.Parse(hashrateTargetJson);
 var hashrateTarget = BraiinsTelemetryParser.ReadTarget(hashrateTargetDocument.RootElement);
 Assert(hashrateTarget.HashrateThs == 120.5 && hashrateTarget.PowerWatts is null,
     "Hashrate target must accept camelCase and remain in TH/s.");
+const string officialWrappedTargetJson = """{"mode_state":{"powertargetmodestate":{"current_target":{"watt":3000},"profile":{"target":{"watt":3000}}}},"overall_tuner_state":2}""";
+using var officialWrappedTargetDocument = JsonDocument.Parse(officialWrappedTargetJson);
+var officialWrappedTarget = BraiinsTelemetryParser.ReadTarget(officialWrappedTargetDocument.RootElement);
+Assert(officialWrappedTarget.PowerWatts == 3000 && officialWrappedTarget.HashrateThs is null,
+    "Official GetTunerStateResponse mode_state wrapper must expose its current power target.");
+const string officialWrappedHashrateTargetJson = """{"mode_state":{"hashratetargetmodestate":{"current_target":{"terahash_per_second":190}}},"overall_tuner_state":2}""";
+using var officialWrappedHashrateTargetDocument = JsonDocument.Parse(officialWrappedHashrateTargetJson);
+var officialWrappedHashrateTarget = BraiinsTelemetryParser.ReadTarget(officialWrappedHashrateTargetDocument.RootElement);
+Assert(officialWrappedHashrateTarget.HashrateThs == 190 && officialWrappedHashrateTarget.PowerWatts is null,
+    "Official GetTunerStateResponse mode_state wrapper must expose its current hashrate target in TH/s.");
+const string configuredPowerTargetJson = """{"tuner":{"tuner_mode":"TUNER_MODE_POWER_TARGET","power_target":{"watt":3500},"hashrate_target":{"terahash_per_second":120}}}""";
+using var configuredPowerTargetDocument = JsonDocument.Parse(configuredPowerTargetJson);
+var configuredPowerTarget = BraiinsTelemetryParser.ReadTarget(configuredPowerTargetDocument.RootElement);
+Assert(configuredPowerTarget.PowerWatts == 3500 && configuredPowerTarget.HashrateThs is null,
+    "configuration/miner target parser must choose the configured unit matching tuner_mode.");
+const string configuredHashrateTargetJson = """{"tuner":{"tunerMode":"TUNER_MODE_HASHRATE_TARGET","powerTarget":{"watt":3500},"hashrateTarget":{"terahashPerSecond":120}}}""";
+using var configuredHashrateTargetDocument = JsonDocument.Parse(configuredHashrateTargetJson);
+var configuredHashrateTarget = BraiinsTelemetryParser.ReadTarget(configuredHashrateTargetDocument.RootElement);
+Assert(configuredHashrateTarget.HashrateThs == 120 && configuredHashrateTarget.PowerWatts is null,
+    "configuration/miner parser must choose the hashrate target when tuner is in hashrate mode.");
 const string coolingJson = """{"fans":[{"position":1,"rpm":3000},{"position":2,"rpm":0},{"position":3,"rpm":4500}]}""";
 using var coolingDocument = JsonDocument.Parse(coolingJson);
 var fanCounts = BraiinsTelemetryParser.ReadFanCounts(coolingDocument.RootElement);
@@ -211,17 +231,26 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.0</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.1</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
     "Единственный источник версии должен быть csproj Version, а версия сборки отображается в заголовке окна.");
-Assert(apiClientSource.Contains("/api/v1/performance/tuner-state", StringComparison.Ordinal) &&
-       apiClientSource.Contains("/api/v1/cooling/state", StringComparison.Ordinal) &&
+Assert(apiClientSource.Contains("/api/v1/cooling/state", StringComparison.Ordinal) &&
+       apiClientSource.Contains("/api/v1/performance/tuner-state", StringComparison.Ordinal) &&
        apiClientSource.Contains("BraiinsPoolGroupsParser.Parse(configuration?.RootElement)", StringComparison.Ordinal) &&
+       apiClientSource.Contains("BraiinsTelemetryParser.ReadTarget(tunerState?.RootElement)", StringComparison.Ordinal) &&
+       apiClientSource.Contains("TimeSpan.FromSeconds(1)", StringComparison.Ordinal) &&
+       !apiClientSource.Contains("Task.WhenAll(new Task[] { detailsTask", StringComparison.Ordinal) &&
        !apiClientSource.Contains("var pools = await TryGetJsonAsync(address, \"/api/v1/pools/\"", StringComparison.Ordinal),
-    "Скан читает текущие target/fans и переиспользует pool_groups из configuration вместо отдельного pool GET.");
+    "Скан читает target из уже получаемой конфигурации, опрашивает cooling с коротким timeout и не создаёт параллельную REST-нагрузку.");
 Assert(settingsWindowXaml.Contains("Header=\"Таблица устройств\"", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableSettings.ShowTarget", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableSettings.ShowApproximatePower", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableSettings.ShowFans", StringComparison.Ordinal) &&
+       preferencesSource.Contains("ShowTarget", StringComparison.Ordinal) &&
+       preferencesSource.Contains("ShowApproximatePower", StringComparison.Ordinal) &&
+       preferencesSource.Contains("ShowFans", StringComparison.Ordinal) &&
        preferencesSource.Contains("HashrateDecimals", StringComparison.Ordinal) &&
        preferencesSource.Contains("FontSize", StringComparison.Ordinal) &&
        preferencesSource.Contains("ShowPoolUrls", StringComparison.Ordinal) &&
@@ -293,8 +322,8 @@ Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay 
 Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedicated button.");
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
-Console.WriteLine("PASS: Braiins hashrate, approximate power, power/hashrate targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.0 version source/title, scan duration, target/power/fan columns, and hover range selection regression checks.");
+Console.WriteLine("PASS: Braiins hashrate, approximate power, configured/current targets, fan RPM counts, and system uptime parsing.");
+Console.WriteLine("PASS: 0.4.1 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

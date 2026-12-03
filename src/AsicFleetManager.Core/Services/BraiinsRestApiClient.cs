@@ -24,23 +24,14 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
     public async Task<MinerSnapshot> ProbeAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken)
     {
         var token = await LoginAsync(address, credentials, cancellationToken);
-
-        // These read-only API resources are independent after login; fan them out to reduce scan latency.
-        // Optional endpoints are tolerant of older firmware via TryGetJsonAsync.
-        var detailsTask = GetJsonAsync(address, "/api/v1/miner/details", token, cancellationToken);
-        var constraintsTask = TryGetJsonAsync(address, "/api/v1/configuration/constraints", token, cancellationToken);
-        var configurationTask = TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
-        var statisticsTask = TryGetJsonAsync(address, "/api/v1/miner/stats", token, cancellationToken);
-        var tunerStateTask = TryGetJsonAsync(address, "/api/v1/performance/tuner-state", token, cancellationToken);
-        var coolingStateTask = TryGetJsonAsync(address, "/api/v1/cooling/state", token, cancellationToken);
-        await Task.WhenAll(new Task[] { detailsTask, constraintsTask, configurationTask, statisticsTask, tunerStateTask, coolingStateTask });
-
-        using var details = await detailsTask;
-        using var constraints = await constraintsTask;
-        using var configuration = await configurationTask;
-        using var statistics = await statisticsTask;
-        using var tunerState = await tunerStateTask;
-        using var coolingState = await coolingStateTask;
+        // Keep the established one-request-at-a-time scan cadence. Older miners can slow down
+        // or drop requests when several REST reads hit them at once.
+        using var details = await GetJsonAsync(address, "/api/v1/miner/details", token, cancellationToken);
+        using var constraints = await TryGetJsonAsync(address, "/api/v1/configuration/constraints", token, cancellationToken);
+        using var configuration = await TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
+        using var statistics = await TryGetJsonAsync(address, "/api/v1/miner/stats", token, cancellationToken);
+        using var tunerState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/performance/tuner-state", token, TimeSpan.FromSeconds(1), cancellationToken);
+        using var coolingState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/cooling/state", token, TimeSpan.FromSeconds(1), cancellationToken);
 
         var root = details.RootElement;
         var firmware = FirstString(root, "bos_version", "current") ??
@@ -54,6 +45,8 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         var poolGroups = BraiinsPoolGroupsParser.Parse(configuration?.RootElement);
         var pool = poolGroups.FirstOrDefault();
         var target = BraiinsTelemetryParser.ReadTarget(tunerState?.RootElement);
+        if (target.PowerWatts is null && target.HashrateThs is null)
+            target = BraiinsTelemetryParser.ReadTarget(configuration?.RootElement);
         var fans = BraiinsTelemetryParser.ReadFanCounts(coolingState?.RootElement);
 
         return new MinerSnapshot
@@ -190,6 +183,15 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
     private static async Task<JsonDocument?> TryGetJsonAsync(IPAddress address, string path, string token, CancellationToken ct)
     {
         try { return await GetJsonAsync(address, path, token, ct); }
+        catch (HttpRequestException) { return null; }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return null; }
+    }
+
+    private static async Task<JsonDocument?> TryGetJsonWithTimeoutAsync(IPAddress address, string path, string token, TimeSpan timeout, CancellationToken ct)
+    {
+        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        requestTimeout.CancelAfter(timeout);
+        try { return await GetJsonAsync(address, path, token, requestTimeout.Token); }
         catch (HttpRequestException) { return null; }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return null; }
     }

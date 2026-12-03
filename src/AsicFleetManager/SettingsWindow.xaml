@@ -49,6 +49,9 @@
             <CheckBox Content="Тюнер" IsChecked="{Binding TableSettings.ShowTuner, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Hashrate 5m" IsChecked="{Binding TableSettings.ShowHashrate, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Real-time Hashrate" IsChecked="{Binding TableSettings.ShowRealtimeHashrate, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+            <CheckBox Content="Target" IsChecked="{Binding TableSettings.ShowTarget, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+            <CheckBox Content="Потребление (прибл.)" IsChecked="{Binding TableSettings.ShowApproximatePower, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+            <CheckBox Content="Вентиляторы" IsChecked="{Binding TableSettings.ShowFans, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Elapsed" IsChecked="{Binding TableSettings.ShowElapsed, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="URL пулов (Pool N)" IsChecked="{Binding TableSettings.ShowPoolUrls, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Воркеры (Worker N)" IsChecked="{Binding TableSettings.ShowPoolWorkers, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
