@@ -30,7 +30,6 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         using var constraints = await TryGetJsonAsync(address, "/api/v1/configuration/constraints", token, cancellationToken);
         using var configuration = await TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
         using var statistics = await TryGetJsonAsync(address, "/api/v1/miner/stats", token, cancellationToken);
-        using var tunerState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/performance/tuner-state", token, TimeSpan.FromSeconds(1), cancellationToken);
         using var coolingState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/cooling/state", token, TimeSpan.FromSeconds(1), cancellationToken);
         using var hashboardState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/miner/hw/hashboards", token, TimeSpan.FromSeconds(1), cancellationToken);
 
@@ -45,9 +44,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         // configuration/miner already includes pool_groups; avoid a separate pools endpoint during scans.
         var poolGroups = BraiinsPoolGroupsParser.Parse(configuration?.RootElement);
         var pool = poolGroups.FirstOrDefault();
-        var target = BraiinsTelemetryParser.ReadTarget(tunerState?.RootElement);
-        if (target.PowerWatts is null && target.HashrateThs is null)
-            target = BraiinsTelemetryParser.ReadTarget(configuration?.RootElement);
+        var target = BraiinsTelemetryParser.ReadConfiguredTarget(configuration?.RootElement);
         var fans = BraiinsTelemetryParser.ReadFanCounts(coolingState?.RootElement);
         var hashboards = BraiinsTelemetryParser.ReadHashboardCounts(hashboardState?.RootElement);
 

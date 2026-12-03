@@ -3,41 +3,15 @@ using System.Text.Json;
 
 namespace AsicFleetManager.Core.Services;
 
-/// <summary>Read-only current target and fan state from Braiins Public REST API responses.</summary>
+/// <summary>Read-only configured target and fan state from Braiins Public REST API responses.</summary>
 public static class BraiinsTelemetryParser
 {
-    public static (double? PowerWatts, double? HashrateThs) ReadTarget(JsonElement? document)
+    public static (double? PowerWatts, double? HashrateThs) ReadConfiguredTarget(JsonElement? document)
     {
         if (document is not { ValueKind: JsonValueKind.Object } root) return (null, null);
-
-        // GetTunerStateResponse wraps its oneof mode data in mode_state.
-        if (TryGetProperty(root, out var modeState, "mode_state", "modeState"))
-        {
-            if (modeState.ValueKind != JsonValueKind.Object) return (null, null);
-            root = modeState;
-        }
-
-        var hasPowerMode = TryGetProperty(root, out var powerMode, "power_target_mode_state", "powerTargetModeState");
-        var hasHashrateMode = TryGetProperty(root, out var hashrateMode, "hashrate_target_mode_state", "hashrateTargetModeState");
-        if (hasPowerMode || hasHashrateMode)
-        {
-            // This is the API's oneof payload. If both variants occur, don't guess which
-            // one is active: showing watts as a target can look like measured consumption.
-            if (hasPowerMode == hasHashrateMode) return (null, null);
-
-            if (hasPowerMode && TryGetProperty(powerMode, out var powerTarget, "current_target", "currentTarget") &&
-                TryGetProperty(powerTarget, out var watts, "watt", "watts") && TryReadDouble(watts, out var power) &&
-                double.IsFinite(power) && power >= 0) return (power, null);
-
-            if (hasHashrateMode && TryGetProperty(hashrateMode, out var hashrateTarget, "current_target", "currentTarget") &&
-                TryGetProperty(hashrateTarget, out var ths, "terahash_per_second", "terahashPerSecond") &&
-                TryReadDouble(ths, out var hashrate) && double.IsFinite(hashrate) && hashrate >= 0)
-                return (null, hashrate);
-
-            return (null, null);
-        }
-
-        // configuration/miner exposes the configured target under tuner.
+        // The configuration screen's target is TunerConfiguration.power_target/hashrate_target.
+        // Do not use performance/tuner-state.current_target: that is runtime state and may
+        // differ from the configured value while Dynamic Performance Scaling is active.
         if (!TryGetProperty(root, out var tuner, "tuner")) return (null, null);
         var mode = TryGetProperty(tuner, out var tunerMode, "tuner_mode", "tunerMode") ? tunerMode.ToString() : "";
         var configuredPowerValue = 0d;

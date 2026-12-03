@@ -71,44 +71,24 @@ const string camelPowerStatsJson = """{"powerStats":{"approximatedConsumption":{
 using var camelPowerStatsDocument = JsonDocument.Parse(camelPowerStatsJson);
 Assert(BraiinsMetricsParser.ReadApproximatePowerWatts(camelPowerStatsDocument.RootElement) == 3100,
     "Approximated consumption parser must accept camelCase JSON fields.");
-const string powerTargetJson = """{"power_target_mode_state":{"current_target":{"watt":2800}}}""";
-using var powerTargetDocument = JsonDocument.Parse(powerTargetJson);
-var powerTarget = BraiinsTelemetryParser.ReadTarget(powerTargetDocument.RootElement);
-Assert(powerTarget.PowerWatts == 2800 && powerTarget.HashrateThs is null,
-    "Power target must remain in watts and not be converted to hashrate.");
-const string hashrateTargetJson = """{"hashrateTargetModeState":{"currentTarget":{"terahashPerSecond":120.5}}}""";
-using var hashrateTargetDocument = JsonDocument.Parse(hashrateTargetJson);
-var hashrateTarget = BraiinsTelemetryParser.ReadTarget(hashrateTargetDocument.RootElement);
-Assert(hashrateTarget.HashrateThs == 120.5 && hashrateTarget.PowerWatts is null,
-    "Hashrate target must accept camelCase and remain in TH/s.");
-const string officialWrappedTargetJson = """{"mode_state":{"powertargetmodestate":{"current_target":{"watt":3000},"profile":{"target":{"watt":3000}}}},"overall_tuner_state":2}""";
-using var officialWrappedTargetDocument = JsonDocument.Parse(officialWrappedTargetJson);
-var officialWrappedTarget = BraiinsTelemetryParser.ReadTarget(officialWrappedTargetDocument.RootElement);
-Assert(officialWrappedTarget.PowerWatts == 3000 && officialWrappedTarget.HashrateThs is null,
-    "Official GetTunerStateResponse mode_state wrapper must expose its current power target.");
-const string officialWrappedHashrateTargetJson = """{"mode_state":{"hashratetargetmodestate":{"current_target":{"terahash_per_second":190}}},"overall_tuner_state":2}""";
-using var officialWrappedHashrateTargetDocument = JsonDocument.Parse(officialWrappedHashrateTargetJson);
-var officialWrappedHashrateTarget = BraiinsTelemetryParser.ReadTarget(officialWrappedHashrateTargetDocument.RootElement);
-Assert(officialWrappedHashrateTarget.HashrateThs == 190 && officialWrappedHashrateTarget.PowerWatts is null,
-    "Official GetTunerStateResponse mode_state wrapper must expose its current hashrate target in TH/s.");
-const string ambiguousTunerStateJson = """{"mode_state":{"power_target_mode_state":{"current_target":{"watt":3250}},"hashrate_target_mode_state":{"current_target":{"terahash_per_second":145}}}}""";
-using var ambiguousTunerStateDocument = JsonDocument.Parse(ambiguousTunerStateJson);
-var ambiguousTunerState = BraiinsTelemetryParser.ReadTarget(ambiguousTunerStateDocument.RootElement);
-Assert(ambiguousTunerState.PowerWatts is null && ambiguousTunerState.HashrateThs is null,
-    "An invalid tuner-state oneof containing both target modes must be treated as unknown, not misreported as power consumption.");
+const string runtimeTunerStateJson = """{"mode_state":{"powertargetmodestate":{"current_target":{"watt":3250},"profile":{"target":{"watt":3600}}}}}""";
+using var runtimeTunerStateDocument = JsonDocument.Parse(runtimeTunerStateJson);
+var runtimeStateAsConfiguration = BraiinsTelemetryParser.ReadConfiguredTarget(runtimeTunerStateDocument.RootElement);
+Assert(runtimeStateAsConfiguration.PowerWatts is null && runtimeStateAsConfiguration.HashrateThs is null,
+    "Runtime current_target/profile values must not be used as the configured target shown under Configuration > Performance.");
 const string configuredPowerTargetJson = """{"tuner":{"tuner_mode":"TUNER_MODE_POWER_TARGET","power_target":{"watt":3500},"hashrate_target":{"terahash_per_second":120}}}""";
 using var configuredPowerTargetDocument = JsonDocument.Parse(configuredPowerTargetJson);
-var configuredPowerTarget = BraiinsTelemetryParser.ReadTarget(configuredPowerTargetDocument.RootElement);
+var configuredPowerTarget = BraiinsTelemetryParser.ReadConfiguredTarget(configuredPowerTargetDocument.RootElement);
 Assert(configuredPowerTarget.PowerWatts == 3500 && configuredPowerTarget.HashrateThs is null,
-    "configuration/miner target parser must choose the configured unit matching tuner_mode.");
+    "configuration/miner must expose the configured power_target selected by tuner_mode, not runtime current_target.");
 const string configuredHashrateTargetJson = """{"tuner":{"tunerMode":"TUNER_MODE_HASHRATE_TARGET","powerTarget":{"watt":3500},"hashrateTarget":{"terahashPerSecond":120}}}""";
 using var configuredHashrateTargetDocument = JsonDocument.Parse(configuredHashrateTargetJson);
-var configuredHashrateTarget = BraiinsTelemetryParser.ReadTarget(configuredHashrateTargetDocument.RootElement);
+var configuredHashrateTarget = BraiinsTelemetryParser.ReadConfiguredTarget(configuredHashrateTargetDocument.RootElement);
 Assert(configuredHashrateTarget.HashrateThs == 120 && configuredHashrateTarget.PowerWatts is null,
     "configuration/miner parser must choose the hashrate target when tuner is in hashrate mode.");
 const string unknownModeConfigurationJson = """{"tuner":{"power_target":{"watt":3250},"hashrate_target":{"terahash_per_second":145}}}""";
 using var unknownModeConfigurationDocument = JsonDocument.Parse(unknownModeConfigurationJson);
-var unknownModeTarget = BraiinsTelemetryParser.ReadTarget(unknownModeConfigurationDocument.RootElement);
+var unknownModeTarget = BraiinsTelemetryParser.ReadConfiguredTarget(unknownModeConfigurationDocument.RootElement);
 Assert(unknownModeTarget.PowerWatts is null && unknownModeTarget.HashrateThs is null,
     "Without a recognized tuner_mode, saved power/hashrate targets must not be guessed as the active target.");
 const string coolingJson = """{"fans":[{"position":1,"rpm":3000},{"position":2,"rpm":0},{"position":3,"rpm":4500}]}""";
@@ -187,6 +167,10 @@ var dataGridColumnsMarkup = dataGridColumnsStart >= 0 && dataGridColumnsEnd > da
     : "";
 Assert(mainWindowXaml.Contains("Value=\"{Binding ProgressPercent, Mode=OneWay}\"", StringComparison.Ordinal),
     "ProgressBar должен читать ProgressPercent в режиме OneWay.");
+Assert(File.Exists(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "Assets", "asic-fleet-manager.ico")) &&
+       csprojSource.Contains("<ApplicationIcon>Assets\\asic-fleet-manager.ico</ApplicationIcon>", StringComparison.Ordinal) &&
+       appXaml.Contains("Property=\"Icon\" Value=\"pack://application:,,,/Assets/asic-fleet-manager.ico\"", StringComparison.Ordinal),
+    "Логотип должен быть встроенной иконкой EXE и отображаться на WPF-окнах.");
 Assert(mainWindowXaml.Contains("{Binding ProgressPercent, Mode=OneWay, StringFormat=", StringComparison.Ordinal),
     "Текстовая метка прогресса должна читать ProgressPercent в режиме OneWay.");
 Assert(CountOccurrences(mainWindowXaml, "{Binding Completed, Mode=OneWay}") == 2,
@@ -311,20 +295,20 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.6</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.7</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
     "Единственный источник версии должен быть csproj Version, а версия сборки отображается в заголовке окна.");
 Assert(apiClientSource.Contains("/api/v1/cooling/state", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/miner/hw/hashboards", StringComparison.Ordinal) &&
-       apiClientSource.Contains("/api/v1/performance/tuner-state", StringComparison.Ordinal) &&
        apiClientSource.Contains("BraiinsPoolGroupsParser.Parse(configuration?.RootElement)", StringComparison.Ordinal) &&
-       apiClientSource.Contains("BraiinsTelemetryParser.ReadTarget(tunerState?.RootElement)", StringComparison.Ordinal) &&
+       apiClientSource.Contains("BraiinsTelemetryParser.ReadConfiguredTarget(configuration?.RootElement)", StringComparison.Ordinal) &&
+       !apiClientSource.Contains("/api/v1/performance/tuner-state", StringComparison.Ordinal) &&
        apiClientSource.Contains("TimeSpan.FromSeconds(1)", StringComparison.Ordinal) &&
        !apiClientSource.Contains("Task.WhenAll(new Task[] { detailsTask", StringComparison.Ordinal) &&
        !apiClientSource.Contains("var pools = await TryGetJsonAsync(address, \"/api/v1/pools/\"", StringComparison.Ordinal),
-    "Скан читает target и коротко опрашивает hashboard/cooling телеметрию без параллельной REST-нагрузки.");
+    "Target должен читаться из конфигурации, а не из tuner-state; optional telemetry reads remain short and sequential.");
 Assert(settingsWindowXaml.Contains("Header=\"Таблица устройств\"", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("TableSettings.ShowTarget", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("TableSettings.ShowApproximatePower", StringComparison.Ordinal) &&
@@ -405,8 +389,8 @@ Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay 
 Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedicated button.");
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
-Console.WriteLine("PASS: Braiins hashrate, approximate power, configured/current targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.6 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
+Console.WriteLine("PASS: 0.4.7 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
