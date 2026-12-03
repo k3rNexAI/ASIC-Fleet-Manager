@@ -399,6 +399,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var row in removed) _gridSelection.Remove(row);
         foreach (var row in added) _gridSelection.Add(row);
         UpdateSelectedCount();
+        if (ActiveDeviceFilter == "Selected") DeviceView.Refresh();
     }
 
     public void ReplaceGridSelection(IEnumerable<DeviceRow> selected)
@@ -406,11 +407,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _gridSelection.Clear();
         foreach (var row in selected) _gridSelection.Add(row);
         UpdateSelectedCount();
+        if (ActiveDeviceFilter == "Selected") DeviceView.Refresh();
     }
 
     public void SetDeviceFilter(string filter)
     {
-        ActiveDeviceFilter = filter is "Online" or "Hashboards:0" or "Hashboards:1" or "Hashboards:2" or "Hashboards:3" or
+        ActiveDeviceFilter = filter is "Online" or "Selected" or "Hashboards:0" or "Hashboards:1" or "Hashboards:2" or "Hashboards:3" or
             "Fans:1" or "Fans:2" or "Fans:3" or "Fans:4" ? filter : "Online";
     }
 
@@ -421,6 +423,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var matchesFilter = ActiveDeviceFilter switch
         {
             "Online" => isOnline,
+            "Selected" => _gridSelection.Contains(row),
             "Hashboards:0" => HasHashboardCount(row, 0),
             "Hashboards:1" => HasHashboardCount(row, 1),
             "Hashboards:2" => HasHashboardCount(row, 2),
@@ -431,7 +434,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             "Fans:4" => HasFanCount(row, 4),
             _ => false
         };
-        return matchesFilter && (!OnlySuccess || isOnline);
+        return matchesFilter && (!OnlySuccess || isOnline || ActiveDeviceFilter == "Selected");
     }
 
     private int CountHashboards(int count) => Devices.Count(row => HasHashboardCount(row, count));
@@ -885,7 +888,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _gridSelection.Where(row => row.Snapshot.Error is null).ToList();
 
     private void UpdateSelectedCount() =>
-        SelectedCount = _gridSelection.Count(row => row.Snapshot.Error is null);
+        SelectedCount = _gridSelection.Count;
 
     private void HandleCommandFailure(Exception error) =>
         Status = $"Операция не завершена: {SafeMessage(error)}";

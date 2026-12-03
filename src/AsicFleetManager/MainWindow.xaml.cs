@@ -28,6 +28,7 @@ public partial class MainWindow : Window
         _deviceFilterButtons = new(StringComparer.Ordinal)
         {
             ["Online"] = FilterOnlineButton,
+            ["Selected"] = FilterSelectedButton,
             ["Hashboards:0"] = FilterHashboardZeroButton,
             ["Hashboards:1"] = FilterHashboardOneButton,
             ["Hashboards:2"] = FilterHashboardTwoButton,

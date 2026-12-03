@@ -5,19 +5,34 @@
         WindowStartupLocation="CenterScreen">
   <Window.Resources>
     <Style x:Key="DeviceFilterButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Margin" Value="3" />
-      <Setter Property="Padding" Value="4,2" />
-      <Setter Property="MinHeight" Value="33" />
+      <Setter Property="Margin" Value="1" />
+      <Setter Property="Padding" Value="2,0" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="FontSize" Value="10" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="RangeCellTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="2,0" />
+      <Setter Property="Height" Value="21" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+          <Setter Property="Background" Value="White" />
+          <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+          <Setter Property="BorderThickness" Value="1" />
+        </Trigger>
+      </Style.Triggers>
     </Style>
   </Window.Resources>
   <Grid Margin="10,0,10,10">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" MinHeight="190" MaxHeight="270" />
-      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" MinHeight="220" MaxHeight="340" />
       <RowDefinition Height="4*" MinHeight="240" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
@@ -64,16 +79,17 @@
               </ListBox.ItemContainerStyle>
               <ListBox.ItemTemplate>
                 <DataTemplate>
-                  <Grid Height="27">
+                  <Grid Height="23">
+                    <Border BorderBrush="#D9DDE0" BorderThickness="0,0,0,1" IsHitTestVisible="False" />
                     <CheckBox x:Name="SelectAllCheckBox" Content="Выбрать все диапазоны" Visibility="Collapsed"
                               IsChecked="{Binding DataContext.AreAllRangesEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Mode=TwoWay}"
-                              Margin="6,0,2,0" VerticalAlignment="Center" />
+                              Margin="6,0,2,1" VerticalAlignment="Center" />
                     <Grid x:Name="RangeFieldsGrid">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="62"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                       <CheckBox IsChecked="{Binding Entry.IsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                      <TextBox Grid.Column="1" Text="{Binding Entry.Label, UpdateSourceTrigger=PropertyChanged}" Margin="1" Height="23" Padding="2" TextAlignment="Center" />
-                      <TextBox Grid.Column="2" Text="{Binding Entry.StartAddress, UpdateSourceTrigger=PropertyChanged}" Margin="1" Height="23" Padding="2" TextAlignment="Center" />
-                      <TextBox Grid.Column="3" Text="{Binding Entry.EndAddress, UpdateSourceTrigger=PropertyChanged}" Margin="1" Height="23" Padding="2" TextAlignment="Center" />
+                      <TextBox Grid.Column="1" Style="{StaticResource RangeCellTextBoxStyle}" Text="{Binding Entry.Label, UpdateSourceTrigger=PropertyChanged}" />
+                      <TextBox Grid.Column="2" Style="{StaticResource RangeCellTextBoxStyle}" Text="{Binding Entry.StartAddress, UpdateSourceTrigger=PropertyChanged}" />
+                      <TextBox Grid.Column="3" Style="{StaticResource RangeCellTextBoxStyle}" Text="{Binding Entry.EndAddress, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>
                   </Grid>
                   <DataTemplate.Triggers>
@@ -91,33 +107,36 @@
 
       <Grid Grid.Column="1" Margin="5,0,0,0">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <UniformGrid Grid.Row="0" Columns="5" Rows="2" Margin="0,0,0,3">
-          <Button x:Name="FilterOnlineButton" Tag="Online" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Устройства, ответившие на сканирование">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Онлайн"/><TextBlock Text="{Binding OnlineCount, Mode=OneWay}" FontWeight="Bold" Margin="5,0,0,0"/></StackPanel>
+        <UniformGrid Grid.Row="0" Columns="10" Rows="1" Margin="0,0,0,3">
+          <Button x:Name="FilterOnlineButton" Tag="Online" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Только ASIC, ответившие на сканирование">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Онлайн"/><TextBlock Text="{Binding OnlineCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
           </Button>
-          <Button x:Name="FilterHashboardZeroButton" Tag="Hashboards:0" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Все 3 hashboard с нулевым хешрейтом">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Платы 0 хеш"/><TextBlock Text="{Binding HashboardZeroCount, Mode=OneWay}" FontWeight="Bold" Margin="5,0,0,0"/></StackPanel>
+          <Button x:Name="FilterSelectedButton" Tag="Selected" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Показать именно выбранные строки таблицы">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Выбрано"/><TextBlock Text="{Binding SelectedCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
           </Button>
-          <Button x:Name="FilterHashboardOneButton" Tag="Hashboards:1" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Хешрейт есть на 1 из 3 плат">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Платы 1/3"/><TextBlock Text="{Binding HashboardOneOfThreeCount, Mode=OneWay}" FontWeight="Bold" Margin="5,0,0,0"/></StackPanel>
+          <Button x:Name="FilterHashboardZeroButton" Tag="Hashboards:0" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Нулевой хеш на всех 3 hashboard">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="0/3"/><TextBlock Text="{Binding HashboardZeroCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
           </Button>
-          <Button x:Name="FilterHashboardTwoButton" Tag="Hashboards:2" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Хешрейт есть на 2 из 3 плат">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Платы 2/3"/><TextBlock Text="{Binding HashboardTwoOfThreeCount, Mode=OneWay}" FontWeight="Bold" Margin="5,0,0,0"/></StackPanel>
+          <Button x:Name="FilterHashboardOneButton" Tag="Hashboards:1" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Работает 1 из 3 hashboard">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="1/3"/><TextBlock Text="{Binding HashboardOneOfThreeCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
           </Button>
-          <Button x:Name="FilterHashboardThreeButton" Tag="Hashboards:3" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Хешрейт есть на всех 3 платах">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Платы 3/3"/><TextBlock Text="{Binding HashboardThreeOfThreeCount, Mode=OneWay}" FontWeight="Bold" Margin="5,0,0,0"/></StackPanel>
+          <Button x:Name="FilterHashboardTwoButton" Tag="Hashboards:2" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Работают 2 из 3 hashboard">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="2/3"/><TextBlock Text="{Binding HashboardTwoOfThreeCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
+          </Button>
+          <Button x:Name="FilterHashboardThreeButton" Tag="Hashboards:3" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Работают все 3 hashboard">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="3/3"/><TextBlock Text="{Binding HashboardThreeOfThreeCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
           </Button>
           <Button x:Name="FilterFanOneButton" Tag="Fans:1" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Работает 1 из 4 вентиляторов">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Фаны 1/4"/><TextBlock Text="{Binding FanOneOfFourCount, Mode=OneWay}" FontWeight="Bold" Margin="5,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="1/4"/><TextBlock Text="{Binding FanOneOfFourCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
           </Button>
           <Button x:Name="FilterFanTwoButton" Tag="Fans:2" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Работают 2 из 4 вентиляторов">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Фаны 2/4"/><TextBlock Text="{Binding FanTwoOfFourCount, Mode=OneWay}" FontWeight="Bold" Margin="5,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="2/4"/><TextBlock Text="{Binding FanTwoOfFourCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
           </Button>
           <Button x:Name="FilterFanThreeButton" Tag="Fans:3" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Работают 3 из 4 вентиляторов">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Фаны 3/4"/><TextBlock Text="{Binding FanThreeOfFourCount, Mode=OneWay}" FontWeight="Bold" Margin="5,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="3/4"/><TextBlock Text="{Binding FanThreeOfFourCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
           </Button>
           <Button x:Name="FilterFanFourButton" Tag="Fans:4" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Работают все 4 вентилятора">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Фаны 4/4"/><TextBlock Text="{Binding FanFourOfFourCount, Mode=OneWay}" FontWeight="Bold" Margin="5,0,0,0"/></StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="4/4"/><TextBlock Text="{Binding FanFourOfFourCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
           </Button>
         </UniformGrid>
         <TabControl Grid.Row="1" TabStripPlacement="Left" Background="White" BorderBrush="{StaticResource BorderBrush}">
@@ -138,21 +157,21 @@
               <TextBlock Grid.Column="2" Text="Worker" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" Margin="3,0,0,1" />
               <TextBlock Grid.Column="3" Text="Пароль" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" Margin="3,0,0,1" />
               <TextBlock Grid.Row="1" Text="Пул 1" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
-              <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Pool1Url, UpdateSourceTrigger=PropertyChanged}" ToolTip="Stratum URL" Margin="2" Height="24" />
-              <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Pool1WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" ToolTip="Базовая часть worker; адрес ASIC добавляется автоматически" Margin="2" Height="24" />
-              <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding Pool1Password, UpdateSourceTrigger=PropertyChanged}" ToolTip="Пароль пула 1 (отображается открыто)" Margin="2" Height="24" />
+              <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Pool1Url, UpdateSourceTrigger=PropertyChanged}" ToolTip="Stratum URL" Margin="2" Height="22" />
+              <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Pool1WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" ToolTip="Базовая часть worker; адрес ASIC добавляется автоматически" Margin="2" Height="22" />
+              <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding Pool1Password, UpdateSourceTrigger=PropertyChanged}" ToolTip="Пароль пула 1 (отображается открыто)" Margin="2" Height="22" />
               <TextBlock Grid.Row="2" Text="Пул 2" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
-              <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Pool2Url, UpdateSourceTrigger=PropertyChanged}" ToolTip="Необязательный резервный Stratum URL" Margin="2" Height="24" />
-              <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding Pool2WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" ToolTip="Базовая часть worker; адрес ASIC добавляется автоматически" Margin="2" Height="24" />
-              <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding Pool2Password, UpdateSourceTrigger=PropertyChanged}" ToolTip="Пароль пула 2 (отображается открыто)" Margin="2" Height="24" />
+              <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Pool2Url, UpdateSourceTrigger=PropertyChanged}" ToolTip="Необязательный резервный Stratum URL" Margin="2" Height="22" />
+              <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding Pool2WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" ToolTip="Базовая часть worker; адрес ASIC добавляется автоматически" Margin="2" Height="22" />
+              <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding Pool2Password, UpdateSourceTrigger=PropertyChanged}" ToolTip="Пароль пула 2 (отображается открыто)" Margin="2" Height="22" />
               <TextBlock Grid.Row="3" Text="Пул 3" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
-              <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Pool3Url, UpdateSourceTrigger=PropertyChanged}" ToolTip="Необязательный Stratum URL" Margin="2" Height="24" />
-              <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding Pool3WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" ToolTip="Базовая часть worker; адрес ASIC добавляется автоматически" Margin="2" Height="24" />
-              <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding Pool3Password, UpdateSourceTrigger=PropertyChanged}" ToolTip="Пароль пула 3 (отображается открыто)" Margin="2" Height="24" />
+              <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Pool3Url, UpdateSourceTrigger=PropertyChanged}" ToolTip="Необязательный Stratum URL" Margin="2" Height="22" />
+              <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding Pool3WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" ToolTip="Базовая часть worker; адрес ASIC добавляется автоматически" Margin="2" Height="22" />
+              <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding Pool3Password, UpdateSourceTrigger=PropertyChanged}" ToolTip="Пароль пула 3 (отображается открыто)" Margin="2" Height="22" />
               <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Text="IP-суффикс worker добавляется автоматически. Пароли не сохраняются." TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="3,1,0,0" />
               <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0">
-                <Button Content="Копировать с ASIC" Height="30" Margin="2,2,5,2" Command="{Binding CopyPoolsFromSelectedCommand}" ToolTip="Копировать URL и worker выбранного устройства" />
-                <Button Content="Применить пулы" Height="30" Margin="2" Background="#E3EFFA" BorderBrush="#4B86B7" Command="{Binding ApplyPoolsCommand}" />
+                <Button Content="Копировать с ASIC" Height="26" Margin="2,2,5,2" Command="{Binding CopyPoolsFromSelectedCommand}" ToolTip="Копировать URL и worker выбранного устройства" />
+                <Button Content="Применить пулы" Height="26" Margin="2" Background="#E3EFFA" BorderBrush="#4B86B7" Command="{Binding ApplyPoolsCommand}" />
               </StackPanel>
             </Grid>
           </TabItem>
@@ -180,13 +199,7 @@
       </Grid>
     </Grid>
 
-    <Grid Grid.Row="2" Margin="2,0,2,4">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <TextBlock Text="Сканируются отмеченные диапазоны. End IP допускает сокращённую запись; CIDR указывается в поле начала." Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-      <TextBlock Grid.Column="1" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"><Run Text="Онлайн: "/><Run Text="{Binding OnlineCount, Mode=OneWay}"/><Run Text=" · Выбрано: "/><Run Text="{Binding SelectedCount, Mode=OneWay}"/><Run Text=" · Ctrl/Shift — выбор нескольких"/></TextBlock>
-    </Grid>
-
-    <DataGrid x:Name="DeviceGrid" Grid.Row="3" ItemsSource="{Binding DeviceView, Mode=OneWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+    <DataGrid x:Name="DeviceGrid" Grid.Row="2" ItemsSource="{Binding DeviceView, Mode=OneWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
               HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="26" SelectionUnit="CellOrRowHeader" SelectionMode="Extended"
               SelectionChanged="DeviceGrid_OnSelectionChanged" SelectedCellsChanged="DeviceGrid_OnSelectedCellsChanged"
               MouseDoubleClick="DeviceGrid_OnMouseDoubleClick" Sorting="DeviceGrid_OnSorting" CanUserSortColumns="True" CanUserReorderColumns="True"
@@ -222,7 +235,7 @@
       </DataGrid.Columns>
     </DataGrid>
 
-    <Grid Grid.Row="4" Margin="0,3,0,0">
+    <Grid Grid.Row="3" Margin="0,3,0,0">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <TextBlock Text="{Binding Status}" FontSize="10" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
       <TextBlock Grid.Column="1" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center"><Run Text="{Binding Completed, Mode=OneWay}"/><Run Text=" / "/><Run Text="{Binding Total, Mode=OneWay}"/></TextBlock>
