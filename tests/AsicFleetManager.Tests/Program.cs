@@ -91,6 +91,11 @@ using var officialWrappedHashrateTargetDocument = JsonDocument.Parse(officialWra
 var officialWrappedHashrateTarget = BraiinsTelemetryParser.ReadTarget(officialWrappedHashrateTargetDocument.RootElement);
 Assert(officialWrappedHashrateTarget.HashrateThs == 190 && officialWrappedHashrateTarget.PowerWatts is null,
     "Official GetTunerStateResponse mode_state wrapper must expose its current hashrate target in TH/s.");
+const string ambiguousTunerStateJson = """{"mode_state":{"power_target_mode_state":{"current_target":{"watt":3250}},"hashrate_target_mode_state":{"current_target":{"terahash_per_second":145}}}}""";
+using var ambiguousTunerStateDocument = JsonDocument.Parse(ambiguousTunerStateJson);
+var ambiguousTunerState = BraiinsTelemetryParser.ReadTarget(ambiguousTunerStateDocument.RootElement);
+Assert(ambiguousTunerState.PowerWatts is null && ambiguousTunerState.HashrateThs is null,
+    "An invalid tuner-state oneof containing both target modes must be treated as unknown, not misreported as power consumption.");
 const string configuredPowerTargetJson = """{"tuner":{"tuner_mode":"TUNER_MODE_POWER_TARGET","power_target":{"watt":3500},"hashrate_target":{"terahash_per_second":120}}}""";
 using var configuredPowerTargetDocument = JsonDocument.Parse(configuredPowerTargetJson);
 var configuredPowerTarget = BraiinsTelemetryParser.ReadTarget(configuredPowerTargetDocument.RootElement);
@@ -101,6 +106,11 @@ using var configuredHashrateTargetDocument = JsonDocument.Parse(configuredHashra
 var configuredHashrateTarget = BraiinsTelemetryParser.ReadTarget(configuredHashrateTargetDocument.RootElement);
 Assert(configuredHashrateTarget.HashrateThs == 120 && configuredHashrateTarget.PowerWatts is null,
     "configuration/miner parser must choose the hashrate target when tuner is in hashrate mode.");
+const string unknownModeConfigurationJson = """{"tuner":{"power_target":{"watt":3250},"hashrate_target":{"terahash_per_second":145}}}""";
+using var unknownModeConfigurationDocument = JsonDocument.Parse(unknownModeConfigurationJson);
+var unknownModeTarget = BraiinsTelemetryParser.ReadTarget(unknownModeConfigurationDocument.RootElement);
+Assert(unknownModeTarget.PowerWatts is null && unknownModeTarget.HashrateThs is null,
+    "Without a recognized tuner_mode, saved power/hashrate targets must not be guessed as the active target.");
 const string coolingJson = """{"fans":[{"position":1,"rpm":3000},{"position":2,"rpm":0},{"position":3,"rpm":4500}]}""";
 using var coolingDocument = JsonDocument.Parse(coolingJson);
 var fanCounts = BraiinsTelemetryParser.ReadFanCounts(coolingDocument.RootElement);
@@ -168,6 +178,13 @@ var preferencesSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "As
 var tablePreferencesStore = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "Infrastructure", "DeviceTablePreferencesStore.cs"));
 var applicationPreferencesStore = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "Infrastructure", "ApplicationPreferencesStore.cs"));
 var mainViewModelSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "MainViewModel.cs"));
+var dataGridColumnsStart = mainWindowXaml.IndexOf("<DataGrid.Columns>", StringComparison.Ordinal);
+var dataGridColumnsEnd = dataGridColumnsStart >= 0
+    ? mainWindowXaml.IndexOf("</DataGrid.Columns>", dataGridColumnsStart, StringComparison.Ordinal)
+    : -1;
+var dataGridColumnsMarkup = dataGridColumnsStart >= 0 && dataGridColumnsEnd > dataGridColumnsStart
+    ? mainWindowXaml[dataGridColumnsStart..dataGridColumnsEnd]
+    : "";
 Assert(mainWindowXaml.Contains("Value=\"{Binding ProgressPercent, Mode=OneWay}\"", StringComparison.Ordinal),
     "ProgressBar должен читать ProgressPercent в режиме OneWay.");
 Assert(mainWindowXaml.Contains("{Binding ProgressPercent, Mode=OneWay, StringFormat=", StringComparison.Ordinal),
@@ -205,8 +222,11 @@ Assert(mainWindowXaml.Contains("SelectionUnit=\"CellOrRowHeader\"", StringCompar
        mainWindowXaml.Contains("ClipboardCopyMode=\"ExcludeHeader\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("CanUserReorderColumns=\"True\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("ScrollViewer.HorizontalScrollBarVisibility=\"Visible\"", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("ScrollViewer.CanContentScroll=\"True\"", StringComparison.Ordinal),
-    "Таблица должна поддерживать выделение/копирование ячеек, перемещение колонок и доступную горизонтальную прокрутку.");
+       mainWindowXaml.Contains("ScrollViewer.CanContentScroll=\"True\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Header=\"Type\" SortMemberPath=\"Model\" Binding=\"{Binding Model, Mode=OneWay}\" Width=\"200\"", StringComparison.Ordinal) &&
+       dataGridColumnsMarkup.Length > 0 && !dataGridColumnsMarkup.Contains("Width=\"*\"", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("Width = new DataGridLength(width)", StringComparison.Ordinal),
+    "Таблица должна поддерживать выделение/копирование ячеек, горизонтальную прокрутку и фиксированную независимую ширину каждой колонки; Type не должен сжиматься как звёздочная колонка.");
 Assert(mainWindowXaml.Contains("AreAllRangesEnabled", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("AreAllRangesEnabled", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("ItemsSource=\"{Binding RangeListRows, Mode=OneWay}\"", StringComparison.Ordinal) &&
@@ -291,7 +311,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.5</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.6</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -386,7 +406,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured/current targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.5 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.6 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

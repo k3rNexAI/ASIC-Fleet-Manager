@@ -217,7 +217,7 @@
       <DataGrid.Columns>
         <DataGridTextColumn Header="IP" SortMemberPath="IpSortKey" Binding="{Binding Ip, Mode=OneWay}" Width="115" />
         <DataGridTextColumn Header="Status" SortMemberPath="Status" Binding="{Binding Status, Mode=OneWay}" Width="145" />
-        <DataGridTextColumn Header="Type" SortMemberPath="Model" Binding="{Binding Model, Mode=OneWay}" Width="*" />
+        <DataGridTextColumn Header="Type" SortMemberPath="Model" Binding="{Binding Model, Mode=OneWay}" Width="200" />
         <DataGridTextColumn Header="Braiins OS" SortMemberPath="Firmware" Binding="{Binding Firmware, Mode=OneWay}" Width="95" />
         <DataGridTextColumn Header="Tuner" SortMemberPath="Tuner" Binding="{Binding Tuner, Mode=OneWay}" Width="85" />
         <DataGridTextColumn Header="Hashrate 5m (TH/s)" SortMemberPath="HashrateThs" Binding="{Binding Hashrate, Mode=OneWay}" Width="145">

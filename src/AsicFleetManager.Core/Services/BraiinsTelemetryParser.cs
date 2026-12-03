@@ -12,18 +12,30 @@ public static class BraiinsTelemetryParser
 
         // GetTunerStateResponse wraps its oneof mode data in mode_state.
         if (TryGetProperty(root, out var modeState, "mode_state", "modeState"))
+        {
+            if (modeState.ValueKind != JsonValueKind.Object) return (null, null);
             root = modeState;
+        }
 
-        if (TryGetProperty(root, out var powerMode, "power_target_mode_state", "powerTargetModeState") &&
-            TryGetProperty(powerMode, out var powerTarget, "current_target", "currentTarget") &&
-            TryGetProperty(powerTarget, out var watts, "watt", "watts") && TryReadDouble(watts, out var power) &&
-            double.IsFinite(power) && power >= 0) return (power, null);
+        var hasPowerMode = TryGetProperty(root, out var powerMode, "power_target_mode_state", "powerTargetModeState");
+        var hasHashrateMode = TryGetProperty(root, out var hashrateMode, "hashrate_target_mode_state", "hashrateTargetModeState");
+        if (hasPowerMode || hasHashrateMode)
+        {
+            // This is the API's oneof payload. If both variants occur, don't guess which
+            // one is active: showing watts as a target can look like measured consumption.
+            if (hasPowerMode == hasHashrateMode) return (null, null);
 
-        if (TryGetProperty(root, out var hashrateMode, "hashrate_target_mode_state", "hashrateTargetModeState") &&
-            TryGetProperty(hashrateMode, out var hashrateTarget, "current_target", "currentTarget") &&
-            TryGetProperty(hashrateTarget, out var ths, "terahash_per_second", "terahashPerSecond") &&
-            TryReadDouble(ths, out var hashrate) && double.IsFinite(hashrate) && hashrate >= 0)
-            return (null, hashrate);
+            if (hasPowerMode && TryGetProperty(powerMode, out var powerTarget, "current_target", "currentTarget") &&
+                TryGetProperty(powerTarget, out var watts, "watt", "watts") && TryReadDouble(watts, out var power) &&
+                double.IsFinite(power) && power >= 0) return (power, null);
+
+            if (hasHashrateMode && TryGetProperty(hashrateMode, out var hashrateTarget, "current_target", "currentTarget") &&
+                TryGetProperty(hashrateTarget, out var ths, "terahash_per_second", "terahashPerSecond") &&
+                TryReadDouble(ths, out var hashrate) && double.IsFinite(hashrate) && hashrate >= 0)
+                return (null, hashrate);
+
+            return (null, null);
+        }
 
         // configuration/miner exposes the configured target under tuner.
         if (!TryGetProperty(root, out var tuner, "tuner")) return (null, null);
@@ -43,8 +55,8 @@ public static class BraiinsTelemetryParser
             return (configuredPowerValue, null);
         if ((mode is "2" or "TUNER_MODE_HASHRATE_TARGET" or "HASHRATE_TARGET") && hasHashrate)
             return (null, configuredHashrateValue);
-        if (hasPower) return (configuredPowerValue, null);
-        if (hasHashrate) return (null, configuredHashrateValue);
+        // Configurations may contain both saved targets. Only tuner_mode identifies which
+        // value is active; never infer power mode just because its field appears first.
         return (null, null);
     }
 
