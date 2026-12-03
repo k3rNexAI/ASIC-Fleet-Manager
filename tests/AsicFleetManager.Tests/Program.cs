@@ -228,8 +228,22 @@ Assert(mainWindowXaml.Contains("AreAllRangesEnabled", StringComparison.Ordinal) 
        mainWindowXaml.Contains("MinHeight=\"220\" MaxHeight=\"340\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("RangeCellTextBoxStyle", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("VirtualizingPanel.ScrollUnit=\"Pixel\"", StringComparison.Ordinal) &&
-       mainWindowCodeBehind.Contains("ListBoxItem { DataContext: ScanRangeListRow row }", StringComparison.Ordinal),
+       mainWindowCodeBehind.Contains("ListBoxItem { DataContext: ScanRangeListRow row }", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Command=\"{Binding RemoveRangeCommand}\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Command=\"{Binding MoveRangeUpCommand}\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Command=\"{Binding MoveRangeDownCommand}\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Property=\"IsSelected\" Value=\"True\"", StringComparison.Ordinal),
     "Выбрать все прокручивается первым пунктом, а сами строки диапазонов остаются компактными и в старом табличном стиле.");
+Assert(mainWindowXaml.Contains("− Удалить", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("ToolTip=\"Удалить выбранную строку диапазона\"", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("CanRemoveSelectedRange", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("ScanRanges.Move(index, index - 1)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("ScanRanges.Move(index, index + 1)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RangeListRows.Move(e.OldStartingIndex + 1, e.NewStartingIndex + 1)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RequestScrollToRange?.Invoke(range)", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("RangeGrid.ScrollIntoView(row)", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("ReferenceEquals(item.DataContext, _requestedRangeScroll)", StringComparison.Ordinal),
+    "Удаление явно обозначено и недоступно без выбранного диапазона; порядок меняется командами, а новый диапазон прокручивается в видимую область без нежелательного автоскролла.");
 Assert(mainWindowXaml.Contains("TabStripPlacement=\"Left\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("<Setter Property=\"Width\" Value=\"106\" />", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("<Setter Property=\"Height\" Value=\"34\" />", StringComparison.Ordinal) &&
@@ -277,7 +291,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.4</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.5</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -372,7 +386,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured/current targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.4 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.5 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

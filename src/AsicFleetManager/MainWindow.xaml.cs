@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<DataGridColumn, string> _columnHeaders = [];
     private readonly List<DataGridColumn> _dynamicPoolColumns = [];
     private readonly Dictionary<string, Button> _deviceFilterButtons;
+    private ScanRangeListRow? _requestedRangeScroll;
     private DataGridColumn? _operationColumn;
 
     public MainWindow()
@@ -51,6 +52,15 @@ public partial class MainWindow : Window
             DeviceGrid.UnselectAll();
             DeviceGrid.UnselectAllCells();
         };
+        _viewModel.RequestScrollToRange += range => Dispatcher.BeginInvoke(new Action(() =>
+        {
+            var row = _viewModel.RangeListRows.FirstOrDefault(item => ReferenceEquals(item.Entry, range));
+            if (row is null) return;
+            RangeGrid.SelectedItem = row;
+            _requestedRangeScroll = row;
+            RangeGrid.ScrollIntoView(row);
+            _requestedRangeScroll = null;
+        }));
         _viewModel.TableSettingsChanged += ApplyTableSettings;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
         Closed += MainWindow_OnClosed;
@@ -397,7 +407,8 @@ public partial class MainWindow : Window
 
     private void RangeGrid_OnRequestBringIntoView(object sender, RequestBringIntoViewEventArgs e)
     {
-        if (e.TargetObject is ListBoxItem && !RangeGrid.IsKeyboardFocusWithin)
+        if (e.TargetObject is ListBoxItem item && !RangeGrid.IsKeyboardFocusWithin &&
+            !ReferenceEquals(item.DataContext, _requestedRangeScroll))
             e.Handled = true;
     }
 

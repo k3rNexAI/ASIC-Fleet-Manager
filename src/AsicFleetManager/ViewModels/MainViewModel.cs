@@ -193,6 +193,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? RequestSelectAllGrid;
     public event Action? RequestClearGridSelection;
+    public event Action<ScanRangeEntry>? RequestScrollToRange;
     public event Action? TableSettingsChanged;
 
     public string Username { get => _username; set => Set(ref _username, value); }
@@ -216,6 +217,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _selectedRange = value;
             PropertyChanged?.Invoke(this, new(nameof(SelectedRange)));
             SetSelectedRangeRow(value is null ? null : RangeListRows.FirstOrDefault(row => ReferenceEquals(row.Entry, value)));
+            NotifyRangeCommandStates();
         }
     }
     public ScanRangeListRow? SelectedRangeRow
@@ -230,6 +232,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (ReferenceEquals(_selectedRange, entry)) return;
             _selectedRange = entry;
             PropertyChanged?.Invoke(this, new(nameof(SelectedRange)));
+            NotifyRangeCommandStates();
         }
     }
     public bool AreAllRangesEnabled
@@ -339,6 +342,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public RelayCommand CancelScanCommand { get; }
     public RelayCommand AddRangeCommand { get; }
     public RelayCommand RemoveRangeCommand { get; }
+    public RelayCommand MoveRangeUpCommand { get; }
+    public RelayCommand MoveRangeDownCommand { get; }
     public RelayCommand CopyPoolsFromSelectedCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand ClearSelectionCommand { get; }
@@ -361,7 +366,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ApplyTunerCommand = new(() => ApplyTunerAsync(SelectedTuner), () => !IsScanning);
         ApplyPoolsCommand = new(ApplyPoolsAsync, () => !IsScanning);
         AddRangeCommand = new(AddRange);
-        RemoveRangeCommand = new(RemoveSelectedRange);
+        RemoveRangeCommand = new(RemoveSelectedRange, CanRemoveSelectedRange);
+        MoveRangeUpCommand = new(MoveSelectedRangeUp, CanMoveSelectedRangeUp);
+        MoveRangeDownCommand = new(MoveSelectedRangeDown, CanMoveSelectedRangeDown);
         CopyPoolsFromSelectedCommand = new(CopyPoolsFromSelected);
         SelectAllCommand = new(() => RequestSelectAllGrid?.Invoke());
         ClearSelectionCommand = new(() => RequestClearGridSelection?.Invoke());
@@ -461,6 +468,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (ReferenceEquals(_selectedRangeRow, row)) return;
         _selectedRangeRow = row;
         PropertyChanged?.Invoke(this, new(nameof(SelectedRangeRow)));
+        NotifyRangeCommandStates();
     }
 
     private void RefreshRangeListRows()
@@ -477,14 +485,45 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var range = new ScanRangeEntry();
         ScanRanges.Add(range);
         SelectedRange = range;
+        RequestScrollToRange?.Invoke(range);
     }
+
+    private int SelectedRangeIndex => _selectedRange is null ? -1 : ScanRanges.IndexOf(_selectedRange);
+
+    private bool CanRemoveSelectedRange() => SelectedRangeIndex >= 0;
+
+    private bool CanMoveSelectedRangeUp() => SelectedRangeIndex > 0;
+
+    private bool CanMoveSelectedRangeDown() => SelectedRangeIndex >= 0 && SelectedRangeIndex < ScanRanges.Count - 1;
 
     private void RemoveSelectedRange()
     {
-        if (SelectedRange is null) return;
-        var index = ScanRanges.IndexOf(SelectedRange);
-        ScanRanges.Remove(SelectedRange);
+        var range = SelectedRange;
+        var index = SelectedRangeIndex;
+        if (range is null || index < 0) return;
+        ScanRanges.Remove(range);
         SelectedRange = ScanRanges.Count == 0 ? null : ScanRanges[Math.Clamp(index, 0, ScanRanges.Count - 1)];
+    }
+
+    private void MoveSelectedRangeUp()
+    {
+        var index = SelectedRangeIndex;
+        if (index <= 0) return;
+        ScanRanges.Move(index, index - 1);
+    }
+
+    private void MoveSelectedRangeDown()
+    {
+        var index = SelectedRangeIndex;
+        if (index < 0 || index >= ScanRanges.Count - 1) return;
+        ScanRanges.Move(index, index + 1);
+    }
+
+    private void NotifyRangeCommandStates()
+    {
+        RemoveRangeCommand?.NotifyCanExecuteChanged();
+        MoveRangeUpCommand?.NotifyCanExecuteChanged();
+        MoveRangeDownCommand?.NotifyCanExecuteChanged();
     }
 
     private void SetAllRangesEnabled(bool enabled)
@@ -495,12 +534,29 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void ScanRanges_OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (e.Action == NotifyCollectionChangedAction.Move)
+        {
+            RangeListRows.Move(e.OldStartingIndex + 1, e.NewStartingIndex + 1);
+            PropertyChanged?.Invoke(this, new(nameof(AreAllRangesEnabled)));
+            NotifyRangeCommandStates();
+            SaveLocalPreferences();
+            return;
+        }
+
         if (e.OldItems is not null)
+        {
             foreach (ScanRangeEntry range in e.OldItems) range.PropertyChanged -= ScanRange_OnPropertyChanged;
+            if (e.Action == NotifyCollectionChangedAction.Remove)
+                RangeListRows.RemoveAt(e.OldStartingIndex + 1);
+        }
         if (e.NewItems is not null)
+        {
             foreach (ScanRangeEntry range in e.NewItems) range.PropertyChanged += ScanRange_OnPropertyChanged;
+            if (e.Action == NotifyCollectionChangedAction.Add)
+                RangeListRows.Insert(e.NewStartingIndex + 1, new((ScanRangeEntry)e.NewItems[0]!, false));
+        }
         PropertyChanged?.Invoke(this, new(nameof(AreAllRangesEnabled)));
-        RefreshRangeListRows();
+        NotifyRangeCommandStates();
         SaveLocalPreferences();
     }
 

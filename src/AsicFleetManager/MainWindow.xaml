@@ -44,6 +44,11 @@
           <Button Content="Scan" Width="72" Height="25" Padding="5,1" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" Command="{Binding ScanCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" FontWeight="SemiBold" />
           <Button Content="Стоп" Width="64" Height="25" Padding="5,1" Command="{Binding CancelScanCommand}" IsEnabled="{Binding IsScanning, Mode=OneWay}" />
           <Button Content="Настройки…" Width="102" Height="25" Padding="5,1" Click="SettingsButton_OnClick" ToolTip="Учётные данные, сканирование и таблица" />
+          <Border Width="1" Height="19" Margin="5,0" Background="{StaticResource BorderBrush}" />
+          <Button Content="+" Width="30" Height="25" Padding="0" Command="{Binding AddRangeCommand}" ToolTip="Добавить диапазон сканирования" />
+          <Button Content="− Удалить" Width="88" Height="25" Padding="5,1" Command="{Binding RemoveRangeCommand}" ToolTip="Удалить выбранную строку диапазона" />
+          <Button Content="↑" Width="28" Height="25" Padding="0" Command="{Binding MoveRangeUpCommand}" ToolTip="Переместить выбранный диапазон выше" />
+          <Button Content="↓" Width="28" Height="25" Padding="0" Command="{Binding MoveRangeDownCommand}" ToolTip="Переместить выбранный диапазон ниже" />
         </StackPanel>
         <Grid Grid.Column="1" Margin="10,0,4,0" VerticalAlignment="Center">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -58,51 +63,49 @@
     <Grid Grid.Row="1" Margin="0,0,0,5">
       <Grid.ColumnDefinitions><ColumnDefinition Width="330"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Border Grid.Column="0" Margin="0,0,5,0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="White" Padding="4">
-        <Grid>
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <DockPanel Grid.Row="0" LastChildFill="False" HorizontalAlignment="Right" Margin="0,0,0,3">
-            <Button Content="+" Width="27" Height="23" Padding="0" Margin="2" Command="{Binding AddRangeCommand}" ToolTip="Добавить диапазон" />
-            <Button Content="−" Width="27" Height="23" Padding="0" Margin="2" Command="{Binding RemoveRangeCommand}" ToolTip="Удалить выбранный диапазон" />
-          </DockPanel>
-          <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="White">
-            <ListBox x:Name="RangeGrid" ItemsSource="{Binding RangeListRows, Mode=OneWay}" SelectedItem="{Binding SelectedRangeRow, Mode=TwoWay}"
+        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="White">
+          <ListBox x:Name="RangeGrid" ItemsSource="{Binding RangeListRows, Mode=OneWay}" SelectedItem="{Binding SelectedRangeRow, Mode=TwoWay}"
                      SelectionMode="Single" FontSize="10" Background="White" Foreground="{StaticResource TextBrush}" BorderThickness="0"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ScrollViewer.CanContentScroll="True" ScrollViewer.IsDeferredScrollingEnabled="False" VirtualizingPanel.ScrollUnit="Pixel"
                      VirtualizingPanel.IsVirtualizing="True" RequestBringIntoView="RangeGrid_OnRequestBringIntoView"
                      PreviewMouseMove="RangeGrid_OnPreviewMouseMove" PreviewMouseLeftButtonDown="RangeGrid_OnPreviewMouseLeftButtonDown">
-              <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem">
-                  <Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/>
-                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Center"/>
-                </Style>
-              </ListBox.ItemContainerStyle>
-              <ListBox.ItemTemplate>
-                <DataTemplate>
-                  <Grid Height="23">
-                    <Border BorderBrush="#D9DDE0" BorderThickness="0,0,0,1" IsHitTestVisible="False" />
-                    <CheckBox x:Name="SelectAllCheckBox" Content="Выбрать все диапазоны" Visibility="Collapsed"
-                              IsChecked="{Binding DataContext.AreAllRangesEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Mode=TwoWay}"
-                              Margin="6,0,2,1" VerticalAlignment="Center" />
-                    <Grid x:Name="RangeFieldsGrid">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="62"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                      <CheckBox IsChecked="{Binding Entry.IsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                      <TextBox Grid.Column="1" Style="{StaticResource RangeCellTextBoxStyle}" Text="{Binding Entry.Label, UpdateSourceTrigger=PropertyChanged}" />
-                      <TextBox Grid.Column="2" Style="{StaticResource RangeCellTextBoxStyle}" Text="{Binding Entry.StartAddress, UpdateSourceTrigger=PropertyChanged}" />
-                      <TextBox Grid.Column="3" Style="{StaticResource RangeCellTextBoxStyle}" Text="{Binding Entry.EndAddress, UpdateSourceTrigger=PropertyChanged}" />
-                    </Grid>
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem">
+                <Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="Background" Value="White"/>
+                <Style.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#EFF6FC"/></Trigger>
+                  <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#DCEBFA"/></Trigger>
+                </Style.Triggers>
+              </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid Height="23">
+                  <Border BorderBrush="#D9DDE0" BorderThickness="0,0,0,1" IsHitTestVisible="False" />
+                  <CheckBox x:Name="SelectAllCheckBox" Content="Выбрать все диапазоны" Visibility="Collapsed"
+                            IsChecked="{Binding DataContext.AreAllRangesEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Mode=TwoWay}"
+                            Margin="6,0,2,1" VerticalAlignment="Center" />
+                  <Grid x:Name="RangeFieldsGrid">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="62"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <CheckBox IsChecked="{Binding Entry.IsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1" Style="{StaticResource RangeCellTextBoxStyle}" Text="{Binding Entry.Label, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBox Grid.Column="2" Style="{StaticResource RangeCellTextBoxStyle}" Text="{Binding Entry.StartAddress, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBox Grid.Column="3" Style="{StaticResource RangeCellTextBoxStyle}" Text="{Binding Entry.EndAddress, UpdateSourceTrigger=PropertyChanged}" />
                   </Grid>
-                  <DataTemplate.Triggers>
-                    <DataTrigger Binding="{Binding IsSelectAll}" Value="True">
-                      <Setter TargetName="SelectAllCheckBox" Property="Visibility" Value="Visible" />
-                      <Setter TargetName="RangeFieldsGrid" Property="Visibility" Value="Collapsed" />
-                    </DataTrigger>
-                  </DataTemplate.Triggers>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-          </Border>
-        </Grid>
+                </Grid>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding IsSelectAll}" Value="True">
+                    <Setter TargetName="SelectAllCheckBox" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="RangeFieldsGrid" Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </DataTemplate.Triggers>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
       </Border>
 
       <Grid Grid.Column="1" Margin="5,0,0,0">

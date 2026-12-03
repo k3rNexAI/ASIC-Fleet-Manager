@@ -2,8 +2,8 @@
 
 | Возможность | ASIC Fleet Manager сейчас | Следующие этапы |
 |---|---|---|
-| Windows 10/11 desktop | WPF на .NET 10, светлый BTC Tools-подобный интерфейс; read-only bindings заданы явно как OneWay; assembly/file version 0.4.4 | Подпись/installer |
-| Braiins REST scan | Редактор нескольких включаемых диапазонов, IPv4/CIDR/сокращённый end IP; список диапазонов, concurrency 1–512 (по умолчанию 64), timeout 3–15 s и Only Success сохраняются локально; bounded workers, cancel; фильтры по точному числу работающих плат/вентиляторов | дополнительные board metrics/errors, экспорт |
+| Windows 10/11 desktop | WPF на .NET 10, светлый BTC Tools-подобный интерфейс; read-only bindings заданы явно как OneWay; assembly/file version 0.4.5 | Подпись/installer |
+| Braiins REST scan | Редактор нескольких включаемых диапазонов, IPv4/CIDR/сокращённый end IP; строки можно добавлять, удалять, переставлять с автопрокруткой к новой; concurrency 1–512 (по умолчанию 64), timeout 3–15 s и Only Success сохраняются локально; bounded workers, cancel; фильтры по точному числу работающих плат/вентиляторов | дополнительные board metrics/errors, экспорт |
 | Выбор устройств | Single, Ctrl/Shift multi-select, Select All/Clear | сохранённые группы выборки и фильтры |
 | Массовый tuner | Continuous/Normal, capability gate, ограниченное по высоте прокручиваемое preview показывает образец до 8 устройств, confirmation/cancel всегда доступны; verification для выбранных ASIC | профили targets/DPS; только после API contract tests |
 | Пулы | три независимых строки URL/worker prefix/password (пароль показан открыто только в поле ввода, не сохраняется); для каждого ASIC worker suffix `XxY` (без точки) формируется из двух последних октетов IP; parser принимает документированный top-level array и `pool_groups` wrapper; таблица динамически показывает каждую пару `Pool N` / `Worker N` из всех групп; запись — в единственную существующую группу с preview/read-back | сохранённые profile presets и проверенная семантика failover |
