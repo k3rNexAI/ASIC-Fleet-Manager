@@ -15,7 +15,7 @@ public interface IMinerApiClient
 /// <summary>Разбирает одиночные IPv4, включительные диапазоны и CIDR с жёстким лимитом устройств.</summary>
 public static class IpAddressParser
 {
-    public static IReadOnlyList<IPAddress> ParseMany(string input, int maximum = 12288)
+    public static IReadOnlyList<IPAddress> ParseMany(string input, int maximum = 24596)
     {
         var result = new SortedSet<uint>();
         foreach (var raw in input.Split(new[] { '\n', '\r', ',', ';', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
