@@ -1,38 +1,70 @@
 using System.Globalization;
 using System.Text.Json;
+using AsicFleetManager.Core.Domain;
 
 namespace AsicFleetManager.Core.Services;
 
 /// <summary>Read-only configured target and fan state from Braiins Public REST API responses.</summary>
 public static class BraiinsTelemetryParser
 {
-    public static (double? PowerWatts, double? HashrateThs) ReadConfiguredTarget(JsonElement? document)
+    public static (double? PowerWatts, double? HashrateThs) ReadConfiguredTarget(JsonElement? document, JsonElement? performanceMode = null)
+    {
+        if (document is { ValueKind: JsonValueKind.Object } root &&
+            TryGetProperty(root, out var tuner, "tuner"))
+        {
+            var mode = TryGetProperty(tuner, out var tunerMode, "tuner_mode", "tunerMode")
+                ? ParseTargetMode(tunerMode)
+                : null;
+            if (mode == TargetMode.Power && ReadUnitValue(tuner, ["power_target", "powerTarget"], ["watt", "watts"]) is { } watts)
+                return (watts, null);
+            if (mode == TargetMode.Hashrate && ReadUnitValue(tuner, ["hashrate_target", "hashrateTarget"], ["terahash_per_second", "terahashPerSecond"]) is { } ths)
+                return (null, ths);
+        }
+
+        // Some firmware/API combinations omit the selected target from configuration/miner.
+        // GET /performance/mode is another configuration read model; do not use tuner-state,
+        // whose current_target is runtime DPS state and may be lower than the configured target.
+        return ReadTargetFromPerformanceMode(performanceMode);
+    }
+
+    public static (double? PowerWatts, double? HashrateThs) ReadTargetFromPerformanceMode(JsonElement? document)
     {
         if (document is not { ValueKind: JsonValueKind.Object } root) return (null, null);
-        // The configuration screen's target is TunerConfiguration.power_target/hashrate_target.
-        // Do not use performance/tuner-state.current_target: that is runtime state and may
-        // differ from the configured value while Dynamic Performance Scaling is active.
-        if (!TryGetProperty(root, out var tuner, "tuner")) return (null, null);
-        var mode = TryGetProperty(tuner, out var tunerMode, "tuner_mode", "tunerMode") ? tunerMode.ToString() : "";
-        var configuredPowerValue = 0d;
-        var configuredHashrateValue = 0d;
-        var hasPower = TryGetProperty(tuner, out var configuredPower, "power_target", "powerTarget") &&
-                       TryGetProperty(configuredPower, out var configuredWatts, "watt", "watts") &&
-                       TryReadDouble(configuredWatts, out configuredPowerValue) &&
-                       double.IsFinite(configuredPowerValue) && configuredPowerValue >= 0;
-        var hasHashrate = TryGetProperty(tuner, out var configuredHashrate, "hashrate_target", "hashrateTarget") &&
-                          TryGetProperty(configuredHashrate, out var configuredThs, "terahash_per_second", "terahashPerSecond") &&
-                          TryReadDouble(configuredThs, out configuredHashrateValue) &&
-                          double.IsFinite(configuredHashrateValue) && configuredHashrateValue >= 0;
+        if (TryGetProperty(root, out var tunerMode, "tunermode", "tuner_mode", "tunerMode") &&
+            TryGetProperty(tunerMode, out var target, "target") &&
+            TryGetProperty(target, out var powerTarget, "powertarget", "power_target", "powerTarget") &&
+            ReadUnitValue(powerTarget, ["power_target", "powerTarget", "target"], ["watt", "watts"]) is { } wrappedWatts)
+            return (wrappedWatts, null);
+        if (TryGetProperty(root, out tunerMode, "tunermode", "tuner_mode", "tunerMode") &&
+            TryGetProperty(tunerMode, out target, "target") &&
+            TryGetProperty(target, out var hashrateTarget, "hashratetarget", "hashrate_target", "hashrateTarget") &&
+            ReadUnitValue(hashrateTarget, ["hashrate_target", "hashrateTarget", "target"], ["terahash_per_second", "terahashPerSecond"]) is { } wrappedThs)
+            return (null, wrappedThs);
 
-        if ((mode is "1" or "TUNER_MODE_POWER_TARGET" or "POWER_TARGET") && hasPower)
-            return (configuredPowerValue, null);
-        if ((mode is "2" or "TUNER_MODE_HASHRATE_TARGET" or "HASHRATE_TARGET") && hasHashrate)
-            return (null, configuredHashrateValue);
-        // Configurations may contain both saved targets. Only tuner_mode identifies which
-        // value is active; never infer power mode just because its field appears first.
+        // Accept a flattened REST/protobuf JSON representation only when it carries an
+        // explicit mode discriminator and the matching target unit.
+        if (TryGetProperty(root, out tunerMode, "tuner_mode", "tunerMode") && ParseTargetMode(tunerMode) == TargetMode.Power &&
+            ReadUnitValue(root, ["power_target", "powerTarget"], ["watt", "watts"]) is { } flatWatts)
+            return (flatWatts, null);
+        if (TryGetProperty(root, out tunerMode, "tuner_mode", "tunerMode") && ParseTargetMode(tunerMode) == TargetMode.Hashrate &&
+            ReadUnitValue(root, ["hashrate_target", "hashrateTarget"], ["terahash_per_second", "terahashPerSecond"]) is { } flatThs)
+            return (null, flatThs);
         return (null, null);
     }
+
+    private static double? ReadUnitValue(JsonElement root, string[] targetNames, string[] valueNames) =>
+        TryGetProperty(root, out var target, targetNames) &&
+        TryGetProperty(target, out var value, valueNames) &&
+        TryReadDouble(value, out var number) && double.IsFinite(number) && number > 0
+            ? number
+            : null;
+
+    private static TargetMode? ParseTargetMode(JsonElement value) => value.ToString() switch
+    {
+        "1" or "TUNER_MODE_POWER_TARGET" or "POWER_TARGET" => TargetMode.Power,
+        "2" or "TUNER_MODE_HASHRATE_TARGET" or "HASHRATE_TARGET" => TargetMode.Hashrate,
+        _ => null
+    };
 
     /// <summary>Counts fan entries and considers a fan running when its reported RPM is greater than zero.</summary>
     public static (int Working, int Total)? ReadFanCounts(JsonElement? document)

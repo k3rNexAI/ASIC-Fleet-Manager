@@ -45,6 +45,11 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         var poolGroups = BraiinsPoolGroupsParser.Parse(configuration?.RootElement);
         var pool = poolGroups.FirstOrDefault();
         var target = BraiinsTelemetryParser.ReadConfiguredTarget(configuration?.RootElement);
+        if (target.PowerWatts is null && target.HashrateThs is null)
+        {
+            using var performanceMode = await TryGetJsonAsync(address, "/api/v1/performance/mode", token, cancellationToken);
+            target = BraiinsTelemetryParser.ReadConfiguredTarget(configuration?.RootElement, performanceMode?.RootElement);
+        }
         var fans = BraiinsTelemetryParser.ReadFanCounts(coolingState?.RootElement);
         var hashboards = BraiinsTelemetryParser.ReadHashboardCounts(hashboardState?.RootElement);
 
@@ -107,6 +112,252 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         var verified = after.CurrentTuner == tunerType;
         return new(address.ToString(), verified, verified ? $"Режим подтверждён: {tunerType}." : "Ответ API получен, но повторное чтение не подтвердило изменение.", verified);
     }
+
+    public async Task<DeviceOperationResult> SetTargetAsync(IPAddress address, MinerCredentials credentials, TargetSettings settings, CancellationToken cancellationToken)
+    {
+        var host = address.ToString();
+        if (settings.Mode is not (TargetMode.Power or TargetMode.Hashrate))
+            return new(host, false, "Неизвестный режим Target.");
+        if (!double.IsFinite(settings.Value) || settings.Value <= 0 ||
+            (settings.Mode == TargetMode.Power && (settings.Value > long.MaxValue || settings.Value != Math.Truncate(settings.Value))))
+            return new(host, false, "Target должен быть положительным числом; Power задаётся целым числом ватт.");
+
+        var token = await LoginAsync(address, credentials, cancellationToken);
+        using var constraints = await TryGetJsonAsync(address, "/api/v1/configuration/constraints", token, cancellationToken);
+        var constraintPath = settings.Mode == TargetMode.Power
+            ? new[] { "tuner_constraints", "power_target" }
+            : new[] { "tuner_constraints", "hashrate_target" };
+        if (!IsWithinConstraints(constraints?.RootElement, constraintPath, settings.Mode == TargetMode.Power ? "watt" : "terahash_per_second", settings.Value))
+            return new(host, false, "Target не отправлен: отсутствуют подтверждённые constraints этого ASIC либо значение за их пределами.");
+
+        var path = settings.Mode == TargetMode.Power
+            ? "/api/v1/performance/power-target"
+            : "/api/v1/performance/hashrate-target";
+        var payload = BraiinsApiPayloadBuilder.BuildTarget(settings);
+        using var response = await SendJsonAsync(address, path, HttpMethod.Put, payload, token, cancellationToken);
+
+        using var configuration = await TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
+        var actual = BraiinsTelemetryParser.ReadConfiguredTarget(configuration?.RootElement);
+        if ((settings.Mode == TargetMode.Power && actual.PowerWatts is null) ||
+            (settings.Mode == TargetMode.Hashrate && actual.HashrateThs is null))
+        {
+            using var performanceMode = await TryGetJsonAsync(address, "/api/v1/performance/mode", token, cancellationToken);
+            actual = BraiinsTelemetryParser.ReadConfiguredTarget(configuration?.RootElement, performanceMode?.RootElement);
+        }
+        var verified = settings.Mode == TargetMode.Power
+            ? actual.PowerWatts is { } watts && Math.Abs(watts - settings.Value) < 0.5
+            : actual.HashrateThs is { } ths && Math.Abs(ths - settings.Value) < 0.0001;
+        return new(host, verified, verified ? "Target записан и подтверждён повторным чтением." : "Запрос отправлен, но конфигурационное Target не подтвердило новое значение.", verified);
+    }
+
+    public async Task<DeviceOperationResult> SetDpsAsync(IPAddress address, MinerCredentials credentials, DpsSettings settings, CancellationToken cancellationToken)
+    {
+        var host = address.ToString();
+        if (!double.IsFinite(settings.Step) || !double.IsFinite(settings.MinimumTarget) || settings.Step <= 0 || settings.MinimumTarget <= 0 ||
+            settings.TargetMode is not (TargetMode.Power or TargetMode.Hashrate) ||
+            settings.OnStartTargetPercent is < 0 or > 100 || settings.ShutdownDurationHours is < 0 or > 8760 || settings.Mode is not (1 or 2))
+            return new(host, false, "Проверьте параметры DPS: шаг и минимум должны быть положительными; старт — 0–100%; режим — Normal/Boost.");
+        if (settings.TargetMode == TargetMode.Power && (settings.Step != Math.Truncate(settings.Step) || settings.MinimumTarget != Math.Truncate(settings.MinimumTarget)))
+            return new(host, false, "Для power-DPS шаг и минимальная цель задаются целыми ваттами.");
+
+        var token = await LoginAsync(address, credentials, cancellationToken);
+        using var configuration = await GetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
+        if (ReadCurrentTuner(configuration.RootElement) != TunerType.Normal)
+            return new(host, false, "DPS доступен только на ASIC с обычным (Normal) тюнером.");
+        var configuredTarget = BraiinsTelemetryParser.ReadConfiguredTarget(configuration.RootElement);
+        if (configuredTarget.PowerWatts is null && configuredTarget.HashrateThs is null)
+        {
+            using var performanceMode = await TryGetJsonAsync(address, "/api/v1/performance/mode", token, cancellationToken);
+            configuredTarget = BraiinsTelemetryParser.ReadConfiguredTarget(configuration.RootElement, performanceMode?.RootElement);
+        }
+        var configuredValue = settings.TargetMode == TargetMode.Power ? configuredTarget.PowerWatts : configuredTarget.HashrateThs;
+        if (configuredValue is null || settings.MinimumTarget > configuredValue.Value)
+            return new(host, false, "DPS не отправлен: текущая конфигурационная цель не прочитана либо минимальная цель выше неё.");
+        using var constraints = await TryGetJsonAsync(address, "/api/v1/configuration/constraints", token, cancellationToken);
+        var constraintTarget = settings.TargetMode == TargetMode.Power ? "power" : "hashrate";
+        var unit = settings.TargetMode == TargetMode.Power ? "watt" : "terahash_per_second";
+        if (!IsWithinConstraints(constraints?.RootElement, ["dps_constraints", $"{constraintTarget}_step"], unit, settings.Step) ||
+            !IsWithinConstraints(constraints?.RootElement, ["dps_constraints", $"min_{constraintTarget}_target"], unit, settings.MinimumTarget) ||
+            !IsWithinScalarConstraints(constraints?.RootElement, ["dps_constraints", "on_start_target_percent"], settings.OnStartTargetPercent) ||
+            !IsWithinConstraints(constraints?.RootElement, ["dps_constraints", "shutdown_duration"], "hours", settings.ShutdownDurationHours))
+            return new(host, false, "DPS не отправлен: отсутствуют подтверждённые constraints шага/минимума/старта/duration либо значение за их пределами.");
+
+        var payload = BraiinsApiPayloadBuilder.BuildDps(settings);
+        using var response = await SendJsonAsync(address, "/api/v1/performance/dps", HttpMethod.Put, payload, token, cancellationToken);
+        using var after = await TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
+        var actualDps = after is not null && TryGetProperty(after.RootElement, out var dps, "dps") ? dps : default;
+        var actualStep = ReadNumber(actualDps, settings.TargetMode == TargetMode.Power ? "power_step" : "hashrate_step", unit);
+        var actualMinimum = ReadNumber(actualDps, settings.TargetMode == TargetMode.Power ? "min_power_target" : "min_hashrate_target", unit);
+        var actualDuration = ReadNumber(actualDps, "shutdown_duration", "hours");
+        var hasEnabled = TryReadBool(actualDps, out var actualEnabled, "enabled");
+        var hasShutdownEnabled = TryReadBool(actualDps, out var actualShutdownEnabled, "shutdown_enabled");
+        var verified = actualDps.ValueKind == JsonValueKind.Object &&
+                       hasEnabled && actualEnabled == settings.Enabled &&
+                       hasShutdownEnabled && actualShutdownEnabled == settings.ShutdownEnabled &&
+                       ReadNumber(actualDps, "mode") == settings.Mode &&
+                       ReadNumber(actualDps, "on_start_target_percent") == settings.OnStartTargetPercent &&
+                       actualDuration == settings.ShutdownDurationHours &&
+                       actualStep is { } step && Math.Abs(step - settings.Step) < (settings.TargetMode == TargetMode.Power ? 0.5 : 0.0001) &&
+                       actualMinimum is { } minimum && Math.Abs(minimum - settings.MinimumTarget) < (settings.TargetMode == TargetMode.Power ? 0.5 : 0.0001);
+        return new(host, verified, verified ? "DPS записан и подтверждён конфигурацией ASIC." : "Ответ API получен, но повторное чтение DPS не подтвердило все параметры.", verified);
+    }
+
+    public async Task<DeviceOperationResult> SetCoolingAsync(IPAddress address, MinerCredentials credentials, CoolingSettings settings, CancellationToken cancellationToken)
+    {
+        var host = address.ToString();
+        if (!ValidCoolingSettings(settings))
+            return new(host, false, "Проверьте Cooling: температуры должны идти по возрастанию (0–200 °C), fan speed — 0–100%, min ниже max.");
+
+        var token = await LoginAsync(address, credentials, cancellationToken);
+        using var constraints = await TryGetJsonAsync(address, "/api/v1/configuration/constraints", token, cancellationToken);
+        foreach (var (field, value) in new[]
+                 { ("target_temperature", settings.TargetTemperature), ("hot_temperature", settings.HotTemperature), ("dangerous_temperature", settings.DangerousTemperature) })
+            if (!IsWithinConstraints(constraints?.RootElement, ["cooling_constraints", field], "degree_c", value))
+                return new(host, false, $"Cooling не отправлен: constraint для температуры {field} отсутствует либо {value:0.#} °C за пределами устройства.");
+
+        if (settings.Mode == CoolingMode.Auto &&
+            (!IsWithinScalarConstraints(constraints?.RootElement, ["cooling_constraints", "min_fan_speed"], settings.MinimumFanSpeedPercent) ||
+             !IsWithinScalarConstraints(constraints?.RootElement, ["cooling_constraints", "max_fan_speed"], settings.MaximumFanSpeedPercent)))
+            return new(host, false, "Cooling не отправлен: constraints min/max fan speed отсутствуют либо проценты выходят за диапазон устройства.");
+        if (settings.Mode == CoolingMode.Manual &&
+            !IsWithinScalarConstraints(constraints?.RootElement, ["cooling_constraints", "fan_speed_ratio"], settings.ManualFanSpeedPercent / 100d))
+            return new(host, false, "Cooling не отправлен: constraint ручной скорости вентилятора отсутствует либо значение вне диапазона устройства.");
+        if (settings.Mode is CoolingMode.Auto or CoolingMode.Manual && settings.PauseMode == CoolingPauseMode.Manual &&
+            !IsWithinScalarConstraints(constraints?.RootElement, ["cooling_constraints", "pause_cooldown_fan_speed_ratio"], settings.PauseFanSpeedPercent / 100d))
+            return new(host, false, "Cooling не отправлен: constraint скорости вентиляторов при паузе отсутствует либо значение вне диапазона устройства.");
+
+        var modeKey = settings.Mode switch
+        {
+            CoolingMode.Auto => "auto",
+            CoolingMode.Manual => "manual",
+            CoolingMode.Immersion => "immersion",
+            CoolingMode.Hydro => "hydro",
+            _ => throw new ArgumentOutOfRangeException(nameof(settings))
+        };
+        var request = BraiinsApiPayloadBuilder.BuildCooling(settings);
+        using var response = await SendJsonAsync(address, "/api/v1/cooling/mode", HttpMethod.Put, request, token, cancellationToken);
+        using var after = await TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
+        var actual = ReadCoolingMode(after?.RootElement, out var actualMode);
+        var verified = actual && actualMode == modeKey &&
+                       ReadTemperature(after!.RootElement, modeKey, "target_temperature") is { } target && Math.Abs(target - settings.TargetTemperature) < 0.1 &&
+                       ReadTemperature(after.RootElement, modeKey, "hot_temperature") is { } hot && Math.Abs(hot - settings.HotTemperature) < 0.1 &&
+                       ReadTemperature(after.RootElement, modeKey, "dangerous_temperature") is { } dangerous && Math.Abs(dangerous - settings.DangerousTemperature) < 0.1;
+        if (verified && settings.Mode == CoolingMode.Auto)
+            verified = ReadNumber(after!.RootElement, "temperature", "mode", "auto", "min_fan_speed") == settings.MinimumFanSpeedPercent &&
+                       ReadNumber(after.RootElement, "temperature", "mode", "auto", "max_fan_speed") == settings.MaximumFanSpeedPercent;
+        if (verified && settings.Mode == CoolingMode.Manual)
+            verified = ReadNumber(after!.RootElement, "temperature", "mode", "manual", "fan_speed_ratio") is { } ratio &&
+                       Math.Abs(ratio - settings.ManualFanSpeedPercent / 100d) < 0.0001;
+        if (verified && modeKey is "auto" or "manual")
+            verified = VerifyPauseMode(after!.RootElement, modeKey, settings);
+        return new(host, verified, verified ? "Cooling записан и подтверждён повторным чтением." : "Ответ API получен, но read-back Cooling не совпал с заданными параметрами.", verified);
+    }
+
+    private static bool ValidCoolingSettings(CoolingSettings settings) =>
+        (settings.Mode is CoolingMode.Auto or CoolingMode.Manual or CoolingMode.Immersion or CoolingMode.Hydro) &&
+        (settings.PauseMode is CoolingPauseMode.Auto or CoolingPauseMode.Manual) &&
+        (settings.PauseRuntime is FanPauseRuntime.Limited or FanPauseRuntime.Indefinite) &&
+        double.IsFinite(settings.TargetTemperature) && double.IsFinite(settings.HotTemperature) && double.IsFinite(settings.DangerousTemperature) &&
+        settings.TargetTemperature is >= 0 and <= 200 && settings.HotTemperature is >= 0 and <= 200 && settings.DangerousTemperature is >= 0 and <= 200 &&
+        settings.TargetTemperature <= settings.HotTemperature && settings.HotTemperature <= settings.DangerousTemperature &&
+        settings.ManualFanSpeedPercent is >= 0 and <= 100 && settings.MinimumFanSpeedPercent is >= 0 and <= 100 &&
+        settings.MaximumFanSpeedPercent is >= 0 and <= 100 && settings.MinimumFanSpeedPercent < settings.MaximumFanSpeedPercent &&
+        settings.PauseFanSpeedPercent is >= 0 and <= 100;
+
+    private static bool ReadCoolingMode(JsonElement? configuration, out string mode)
+    {
+        mode = "";
+        return configuration is { ValueKind: JsonValueKind.Object } root &&
+               TryGetProperty(root, out var temperature, "temperature") &&
+               TryGetProperty(temperature, out var coolingMode, "mode") &&
+               TryGetProperty(coolingMode, out _, "auto", "manual", "immersion", "hydro") is var found && found &&
+               (mode = coolingMode.EnumerateObject().First().Name) is not null;
+    }
+
+    private static double? ReadTemperature(JsonElement configuration, string mode, string field) =>
+        TryGetProperty(configuration, out var temperature, "temperature") &&
+        TryGetProperty(temperature, out var coolingMode, "mode") &&
+        TryGetProperty(coolingMode, out var settings, mode) &&
+        ReadNumber(settings, field, "degree_c") is { } value && double.IsFinite(value) ? value : null;
+
+    private static bool VerifyPauseMode(JsonElement configuration, string mode, CoolingSettings expected)
+    {
+        if (!TryGetProperty(configuration, out var temperature, "temperature") ||
+            !TryGetProperty(temperature, out var coolingMode, "mode") ||
+            !TryGetProperty(coolingMode, out var settings, mode) ||
+            !TryGetProperty(settings, out var pause, "pause_mode") ||
+            !TryGetProperty(pause, out var pauseVariants, "mode")) return false;
+        var key = expected.PauseMode == CoolingPauseMode.Auto ? "auto" : "manual";
+        if (!TryGetProperty(pauseVariants, out var pauseSettings, key)) return false;
+        if (key == "auto") return true;
+        var ratio = ReadNumber(pauseSettings, "pause_cooldown_fan_speed_ratio");
+        var runtime = ReadNumber(pauseSettings, "fan_pause_runtime");
+        return ratio is { } speed && Math.Abs(speed - expected.PauseFanSpeedPercent / 100d) < 0.0001 &&
+               runtime == (int)expected.PauseRuntime;
+    }
+
+    private static bool IsWithinConstraints(JsonElement? constraints, string[] path, string unit, double value)
+    {
+        if (constraints is not { ValueKind: JsonValueKind.Object } root) return false;
+        var current = root;
+        foreach (var key in path)
+        {
+            if (!TryGetProperty(current, out current, key) || current.ValueKind != JsonValueKind.Object) return false;
+        }
+        var minimum = ReadNumber(current, "min", unit);
+        var maximum = ReadNumber(current, "max", unit);
+        return (minimum is not null || maximum is not null) &&
+               !(minimum is { } low && value < low) && !(maximum is { } high && value > high);
+    }
+
+    private static bool IsWithinScalarConstraints(JsonElement? constraints, string[] path, double value)
+    {
+        if (constraints is not { ValueKind: JsonValueKind.Object } root) return false;
+        var current = root;
+        foreach (var key in path)
+            if (!TryGetProperty(current, out current, key) || current.ValueKind != JsonValueKind.Object) return false;
+        var minimum = ReadNumber(current, "min");
+        var maximum = ReadNumber(current, "max");
+        return (minimum is not null || maximum is not null) &&
+               !(minimum is { } low && value < low) && !(maximum is { } high && value > high);
+    }
+
+    private static double? ReadNumber(JsonElement root, params string[] path)
+    {
+        var value = root;
+        foreach (var key in path)
+            if (!TryGetProperty(value, out value, key)) return null;
+        return TryReadNumber(value, out var number) && double.IsFinite(number) ? number : null;
+    }
+
+    private static bool TryReadBool(JsonElement root, out bool result, params string[] names)
+    {
+        if (TryGetProperty(root, out var value, names) && value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            result = value.GetBoolean();
+            return true;
+        }
+        result = false;
+        return false;
+    }
+
+    private static bool TryReadNumber(JsonElement value, out double number)
+    {
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out number)) return true;
+        return double.TryParse(value.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out number);
+    }
+
+    private static bool TryGetProperty(JsonElement source, out JsonElement value, params string[] names)
+    {
+        if (source.ValueKind == JsonValueKind.Object)
+            foreach (var property in source.EnumerateObject())
+                if (names.Any(name => string.Equals(Normalize(property.Name), Normalize(name), StringComparison.Ordinal)))
+                { value = property.Value; return true; }
+        value = default;
+        return false;
+    }
+
+    private static string Normalize(string value) => new(value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 
     public async Task<DeviceOperationResult> ApplyPoolProfileAsync(IPAddress address, MinerCredentials credentials, PoolProfile profile, CancellationToken cancellationToken)
     {

@@ -179,9 +179,48 @@
             </Grid>
           </TabItem>
           <TabItem Header="Target">
-            <Grid Margin="12">
-              <TextBlock Text="Target и управление целевым хешрейтом пока не реализованы в API-клиенте. Этот раздел добавлен как отдельный блок интерфейса; кнопка записи появится после проверки контракта Braiins REST API." TextWrapping="Wrap" VerticalAlignment="Top" HorizontalAlignment="Stretch" TextAlignment="Left" Foreground="{StaticResource MutedBrush}" />
-            </Grid>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="10,6" HorizontalAlignment="Stretch">
+                <TextBlock Text="Целевая производительность" FontWeight="SemiBold" Margin="1,0,0,4" />
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="105"/><ColumnDefinition Width="145"/><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="Тип Target" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding TargetModeChoices, Mode=OneWay}" SelectedItem="{Binding TargetModeSelection}" Margin="2" />
+                  <TextBlock Grid.Column="2" Text="Значение" VerticalAlignment="Center" Margin="8,0,0,0" />
+                  <TextBox Grid.Column="3" Text="{Binding TargetValueText, UpdateSourceTrigger=PropertyChanged}" Margin="2" />
+                </Grid>
+                <TextBlock Text="Power — целые ватты; Hashrate — TH/s. Перед записью проверяются ограничения каждого ASIC." FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="2,1,0,5" />
+                <Button Content="Применить Target" HorizontalAlignment="Left" Command="{Binding ApplyTargetCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" />
+                <GroupBox Header="Dynamic Performance Scaling (только Normal tuner)" Margin="0,6,0,0">
+                  <GroupBox.Style>
+                    <Style TargetType="GroupBox">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                      <Style.Triggers><DataTrigger Binding="{Binding HasNormalSelectedDevices}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                    </Style>
+                  </GroupBox.Style>
+                  <Grid Margin="5,2">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="75"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="85"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <CheckBox Content="Включён" IsChecked="{Binding DpsEnabled}" VerticalAlignment="Center" Margin="2" />
+                    <TextBlock Grid.Column="1" Text="Шаг" VerticalAlignment="Center" Margin="4,0" />
+                    <TextBox Grid.Column="2" Text="{Binding DpsStepText, UpdateSourceTrigger=PropertyChanged}" Width="72" Margin="2" />
+                    <TextBlock Grid.Column="3" Text="Мин. цель" VerticalAlignment="Center" Margin="4,0" />
+                    <TextBox Grid.Column="4" Text="{Binding DpsMinimumTargetText, UpdateSourceTrigger=PropertyChanged}" Width="78" Margin="2" />
+                    <ComboBox Grid.Column="5" SelectedValuePath="Tag" SelectedValue="{Binding DpsModeSelection}" Margin="2" ToolTip="1 = Normal, 2 = Boost"><ComboBoxItem Content="1 · Normal" Tag="1"/><ComboBoxItem Content="2 · Boost" Tag="2"/></ComboBox>
+                    <TextBlock Grid.Row="1" Text="Старт, %" VerticalAlignment="Center" Margin="2" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding DpsOnStartTargetPercent, UpdateSourceTrigger=PropertyChanged}" Margin="2" />
+                    <CheckBox Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Content="Отключение" IsChecked="{Binding DpsShutdownEnabled}" VerticalAlignment="Center" Margin="2" />
+                    <TextBlock Grid.Row="1" Grid.Column="4" Text="Часы" VerticalAlignment="Center" Margin="2" />
+                    <TextBox Grid.Row="1" Grid.Column="5" Text="{Binding DpsShutdownDurationHours, UpdateSourceTrigger=PropertyChanged}" Margin="2" />
+                    <TextBlock Grid.Row="2" Grid.ColumnSpan="6" Text="Шаг и минимум используют выбранные выше единицы Target. DPS применится только к выбранным ASIC с Normal tuner." TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="2" />
+                    <Button Grid.Row="3" Grid.ColumnSpan="6" Content="Применить DPS" HorizontalAlignment="Left" Command="{Binding ApplyDpsCommand}" Margin="2" />
+                  </Grid>
+                </GroupBox>
+                <TextBlock Text="Выберите ASIC в таблице, чтобы открыть параметры DPS для выбранных Normal tuner устройств." FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="2,5,0,0">
+                  <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding HasNormalSelectedDevices}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                </TextBlock>
+              </StackPanel>
+            </ScrollViewer>
           </TabItem>
           <TabItem Header="Тюнер">
             <Grid Margin="10">
@@ -194,9 +233,34 @@
             </Grid>
           </TabItem>
           <TabItem Header="Охлаждение">
-            <Grid Margin="12">
-              <TextBlock Text="Управление охлаждением пока не реализовано в API-клиенте. Раздел станет доступен после проверки безопасных read/write-команд Braiins OS." TextWrapping="Wrap" VerticalAlignment="Top" HorizontalAlignment="Stretch" TextAlignment="Left" Foreground="{StaticResource MutedBrush}" />
-            </Grid>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <Grid Margin="9,6">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="150"/><ColumnDefinition Width="115"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <TextBlock Text="Режим охлаждения" VerticalAlignment="Center" Margin="2" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding CoolingModeChoices, Mode=OneWay}" SelectedItem="{Binding CoolingModeSelection}" Margin="2" />
+                <TextBlock Grid.Row="1" Text="Целевая, °C" VerticalAlignment="Center" Margin="2" />
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding TargetTemperatureText, UpdateSourceTrigger=PropertyChanged}" Margin="2" />
+                <TextBlock Grid.Row="1" Grid.Column="2" Text="Высокая, °C" VerticalAlignment="Center" Margin="2" />
+                <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding HotTemperatureText, UpdateSourceTrigger=PropertyChanged}" Margin="2" />
+                <TextBlock Grid.Row="2" Text="Опасная, °C" VerticalAlignment="Center" Margin="2" />
+                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding DangerousTemperatureText, UpdateSourceTrigger=PropertyChanged}" Margin="2" />
+                <TextBlock Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="2" Text="Управление вентиляторами задаётся режимом Auto или Manual выше" VerticalAlignment="Center" Margin="2" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                <TextBlock Grid.Row="3" Text="Вентилятор, %" VerticalAlignment="Center" Margin="2" />
+                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ManualFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" Margin="2" ToolTip="Фиксированная скорость для Manual" />
+                <TextBlock Grid.Row="3" Grid.Column="2" Text="Мин / макс, %" VerticalAlignment="Center" Margin="2" />
+                <StackPanel Grid.Row="3" Grid.Column="3" Orientation="Horizontal"><TextBox Width="58" Text="{Binding MinimumFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" Margin="2"/><TextBox Width="58" Text="{Binding MaximumFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" Margin="2"/></StackPanel>
+                <TextBlock Grid.Row="4" Text="При паузе" VerticalAlignment="Center" Margin="2" />
+                <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding CoolingPauseModeChoices, Mode=OneWay}" SelectedItem="{Binding PauseModeSelection}" Margin="2" />
+                <TextBlock Grid.Row="4" Grid.Column="2" Text="Скорость, %" VerticalAlignment="Center" Margin="2" />
+                <TextBox Grid.Row="4" Grid.Column="3" Text="{Binding PauseFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" Margin="2" />
+                <TextBlock Grid.Row="5" Text="Длительность" VerticalAlignment="Center" Margin="2" />
+                <ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{Binding FanPauseRuntimeChoices, Mode=OneWay}" SelectedItem="{Binding PauseRuntimeSelection}" Margin="2" ToolTip="Limited = ограниченное время из device constraints; Indefinite = пока не возобновится майнинг" />
+                <TextBlock Grid.Row="6" Grid.ColumnSpan="4" Text="Auto использует min/max fan speed; Manual — фиксированную скорость. Режим паузы и ручные fan-поля доступны только там, где их поддерживает выбранный режим/API." TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="2,3" />
+                <Button Grid.Row="7" Grid.ColumnSpan="4" Content="Применить Cooling" HorizontalAlignment="Left" Command="{Binding ApplyCoolingCommand}" Margin="2,4" Background="#E3EFFA" BorderBrush="#4B86B7" />
+                <TextBlock Grid.Row="8" Grid.ColumnSpan="4" Text="Перед записью проверяются constraints устройства; изменение режима может сбросить нерелевантные значения. Результат проверяется чтением конфигурации." TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="2" />
+              </Grid>
+            </ScrollViewer>
           </TabItem>
         </TabControl>
       </Grid>

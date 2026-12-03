@@ -10,6 +10,9 @@ public interface IMinerApiClient
     Task<MinerLiveMetrics> GetLiveMetricsAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken);
     Task<DeviceOperationResult> SetTunerAsync(IPAddress address, MinerCredentials credentials, TunerType tunerType, CancellationToken cancellationToken);
     Task<DeviceOperationResult> ApplyPoolProfileAsync(IPAddress address, MinerCredentials credentials, PoolProfile profile, CancellationToken cancellationToken);
+    Task<DeviceOperationResult> SetTargetAsync(IPAddress address, MinerCredentials credentials, TargetSettings settings, CancellationToken cancellationToken);
+    Task<DeviceOperationResult> SetDpsAsync(IPAddress address, MinerCredentials credentials, DpsSettings settings, CancellationToken cancellationToken);
+    Task<DeviceOperationResult> SetCoolingAsync(IPAddress address, MinerCredentials credentials, CoolingSettings settings, CancellationToken cancellationToken);
 }
 
 /// <summary>Разбирает одиночные IPv4, включительные диапазоны и CIDR с жёстким лимитом устройств.</summary>

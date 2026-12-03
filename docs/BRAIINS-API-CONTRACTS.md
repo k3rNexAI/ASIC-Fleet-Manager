@@ -1,0 +1,29 @@
+# Проверенные контракты Braiins Public API для настроек
+
+## Target
+
+`GET /api/v1/configuration/miner` возвращает `tuner.tuner_mode` (enum 1 = power target, 2 = hashrate target), `tuner.power_target.watt` и `tuner.hashrate_target.terahash_per_second`. Диапазоны для конкретного майнера читаются из `GET /api/v1/configuration/constraints` (`tuner_constraints.power_target` либо `tuner_constraints.hashrate_target`, поля `min`/`max`). Для записи документированы `PUT /api/v1/performance/power-target` с телом `{"watt":3730}` и `PUT /api/v1/performance/hashrate-target` с телом `{"terahash_per_second":190}`. `GET /api/v1/performance/mode` — конфигурационное представление режима и цели, отличное от runtime `GET /api/v1/performance/tuner-state`; последняя содержит `current_target`, который может меняться под влиянием DPS. Если `configuration/miner` не содержит активное поле, приложение делает fallback к `performance/mode`, но не к `tuner-state`.
+
+## DPS
+
+Запись выполняется `PUT /api/v1/performance/dps`. REST request schema включает `enable`, `enable_shutdown`, `shutdown_duration.hours`, `mode` (1 = Normal, 2 = Boost), `on_start_target_percent` и `target.target.powertarget` либо `target.target.hashratetarget`. Power-ветка содержит `power_step.watt` и `min_power_target.watt`; hashrate-ветка — `hashrate_step.terahash_per_second` и `min_hashrate_target.terahash_per_second`. Read-back берётся из `GET /api/v1/configuration/miner.dps`; допустимые интервалы — из `GET /api/v1/configuration/constraints.dps_constraints`. DPS следует показывать/применять только при обычном tuner. По документации Braiins Continuous Tuner 26.11 отключает DPS power steps; DPS не следует автоматически совмещать с Continuous.
+
+## Cooling и поведение вентиляторов при паузе
+
+REST OpenAPI подтверждает `PUT /api/v1/cooling/mode`. Тело запроса — oneof wrapper из одного ключа (`auto`, `manual`, `immersion` или `hydro`). Температура передаётся как `{"degree_c": <number>}`; API описывает диапазон 0–200 °C и предоставляет device-specific min/max/default в `cooling_constraints`.
+
+В `auto` поддерживаются `target_temperature`, `hot_temperature`, `dangerous_temperature`, `min_fan_speed`, `max_fan_speed`, `pause_mode`. В `manual` доступны те же три температуры, `fan_speed_ratio` от 0.0 до 1.0 и `pause_mode`. Вложенная форма паузы: `pause_mode.mode.auto = {}` либо `pause_mode.mode.manual = {"pause_cooldown_fan_speed_ratio":0.5,"fan_pause_runtime":1}`. `fan_pause_runtime` имеет значения 1 (ограниченное время из `cooling_constraints.fan_pause_runtime_limited_duration_s`) и 2 (до возобновления майнинга). Результат проверяется чтением `GET /api/v1/configuration/miner.temperature.mode`.
+
+`GET /api/v1/cooling/state` возвращает датчики и фактическое состояние вентиляторов, а не сохранённые температурные пороги. Смена cooling mode может сбросить поля, не относящиеся к новому режиму, на значения по умолчанию. Поэтому write-пayload должен содержать только применимые к выбранному mode поля.
+
+## Целевые официальные источники
+
+- Braiins Public REST OpenAPI JSON (версия может меняться; при последнем чтении `latest` поле `info.version` вернуло 1.8.0): https://developer.braiins-os.com/latest/openapi.json
+- Braiins Public REST API documentation: https://developer.braiins-os.com/latest/openapi.html
+- Официальная схема Performance/DPS: https://raw.githubusercontent.com/braiins/bos-plus-api/main/proto/bos/v1/performance.proto
+- Официальная схема Cooling и PauseMode: https://raw.githubusercontent.com/braiins/bos-plus-api/main/proto/bos/v1/cooling.proto
+- Официальный Public API changelog: https://academy.braiins.com/braiins-os/papi-changelog
+- Описание DPS: https://academy.braiins.com/braiins-os/dps
+- Continuous Tuner: https://academy.braiins.com/braiins-os/continuous-tuning
+
+REST поля и примеры выше сверены с OpenAPI JSON и официальными protobuf-схемами; для установленного устройства его API/firmware остаются источником применимых constraints и read-back. REST API не следует смешивать с gRPC сериализацией; имена oneof-вариантов в REST payload берутся из OpenAPI JSON mapping.

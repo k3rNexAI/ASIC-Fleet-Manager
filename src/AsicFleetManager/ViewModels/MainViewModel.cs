@@ -161,6 +161,25 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _pool3Url = "";
     private string _pool3WorkerPrefix = "";
     private string _pool3Password = "";
+    private TargetMode _targetModeSelection = TargetMode.Power;
+    private string _targetValueText = "3500";
+    private bool _dpsEnabled;
+    private string _dpsStepText = "20";
+    private string _dpsMinimumTargetText = "3200";
+    private int _dpsModeSelection = 1;
+    private int _dpsOnStartTargetPercent = 100;
+    private bool _dpsShutdownEnabled;
+    private int _dpsShutdownDurationHours = 4;
+    private CoolingMode _coolingModeSelection = CoolingMode.Auto;
+    private string _targetTemperatureText = "89";
+    private string _hotTemperatureText = "100";
+    private string _dangerousTemperatureText = "110";
+    private int _manualFanSpeedPercent = 70;
+    private int _minimumFanSpeedPercent = 20;
+    private int _maximumFanSpeedPercent = 100;
+    private CoolingPauseMode _pauseModeSelection = CoolingPauseMode.Auto;
+    private int _pauseFanSpeedPercent = 50;
+    private FanPauseRuntime _pauseRuntimeSelection = FanPauseRuntime.Limited;
     private ScanRangeEntry? _selectedRange;
     private ScanRangeListRow? _selectedRangeRow;
     private TunerType _selectedTuner = TunerType.Continuous;
@@ -184,6 +203,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICollectionView DeviceView { get; }
     public DeviceTablePreferences TableSettings { get; }
     public IReadOnlyList<TunerType> TunerChoices { get; } = [TunerType.Continuous, TunerType.Normal];
+    public IReadOnlyList<TargetMode> TargetModeChoices { get; } = [TargetMode.Power, TargetMode.Hashrate];
+    public IReadOnlyList<CoolingMode> CoolingModeChoices { get; } = [CoolingMode.Auto, CoolingMode.Manual, CoolingMode.Immersion, CoolingMode.Hydro];
+    public IReadOnlyList<CoolingPauseMode> CoolingPauseModeChoices { get; } = [CoolingPauseMode.Auto, CoolingPauseMode.Manual];
+    public IReadOnlyList<FanPauseRuntime> FanPauseRuntimeChoices { get; } = [FanPauseRuntime.Limited, FanPauseRuntime.Indefinite];
+    public IReadOnlyList<int> DpsModeChoices { get; } = [1, 2];
     public const int MaximumScanConcurrency = 512;
     public IReadOnlyList<int> ProbeTimeoutChoices { get; } = [3, 5, 7, 10, 15];
     public IReadOnlyList<int> HashrateDecimalsChoices { get; } = [0, 1, 2, 3];
@@ -208,6 +232,25 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Pool3Url { get => _pool3Url; set => Set(ref _pool3Url, value); }
     public string Pool3WorkerPrefix { get => _pool3WorkerPrefix; set => Set(ref _pool3WorkerPrefix, value); }
     public string Pool3Password { get => _pool3Password; set => Set(ref _pool3Password, value); }
+    public TargetMode TargetModeSelection { get => _targetModeSelection; set => Set(ref _targetModeSelection, value); }
+    public string TargetValueText { get => _targetValueText; set => Set(ref _targetValueText, value); }
+    public bool DpsEnabled { get => _dpsEnabled; set => Set(ref _dpsEnabled, value); }
+    public string DpsStepText { get => _dpsStepText; set => Set(ref _dpsStepText, value); }
+    public string DpsMinimumTargetText { get => _dpsMinimumTargetText; set => Set(ref _dpsMinimumTargetText, value); }
+    public int DpsModeSelection { get => _dpsModeSelection; set => Set(ref _dpsModeSelection, value); }
+    public int DpsOnStartTargetPercent { get => _dpsOnStartTargetPercent; set => Set(ref _dpsOnStartTargetPercent, value); }
+    public bool DpsShutdownEnabled { get => _dpsShutdownEnabled; set => Set(ref _dpsShutdownEnabled, value); }
+    public int DpsShutdownDurationHours { get => _dpsShutdownDurationHours; set => Set(ref _dpsShutdownDurationHours, value); }
+    public CoolingMode CoolingModeSelection { get => _coolingModeSelection; set => Set(ref _coolingModeSelection, value); }
+    public string TargetTemperatureText { get => _targetTemperatureText; set => Set(ref _targetTemperatureText, value); }
+    public string HotTemperatureText { get => _hotTemperatureText; set => Set(ref _hotTemperatureText, value); }
+    public string DangerousTemperatureText { get => _dangerousTemperatureText; set => Set(ref _dangerousTemperatureText, value); }
+    public int ManualFanSpeedPercent { get => _manualFanSpeedPercent; set => Set(ref _manualFanSpeedPercent, Math.Clamp(value, 0, 100)); }
+    public int MinimumFanSpeedPercent { get => _minimumFanSpeedPercent; set => Set(ref _minimumFanSpeedPercent, Math.Clamp(value, 0, 100)); }
+    public int MaximumFanSpeedPercent { get => _maximumFanSpeedPercent; set => Set(ref _maximumFanSpeedPercent, Math.Clamp(value, 0, 100)); }
+    public CoolingPauseMode PauseModeSelection { get => _pauseModeSelection; set => Set(ref _pauseModeSelection, value); }
+    public int PauseFanSpeedPercent { get => _pauseFanSpeedPercent; set => Set(ref _pauseFanSpeedPercent, Math.Clamp(value, 0, 100)); }
+    public FanPauseRuntime PauseRuntimeSelection { get => _pauseRuntimeSelection; set => Set(ref _pauseRuntimeSelection, value); }
     public ScanRangeEntry? SelectedRange
     {
         get => _selectedRange;
@@ -247,6 +290,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int DeviceCount => Devices.Count;
     public int FailedCount { get => _failedCount; private set => Set(ref _failedCount, value); }
     public int SelectedCount { get => _selectedCount; private set => Set(ref _selectedCount, value); }
+    public int NormalSelectedCount => _gridSelection.Count(row => row.Snapshot.Error is null && row.Snapshot.CurrentTuner == TunerType.Normal);
+    public bool HasNormalSelectedDevices => NormalSelectedCount > 0;
     public int HashboardZeroCount => CountHashboards(0);
     public int HashboardOneOfThreeCount => CountHashboards(1);
     public int HashboardTwoOfThreeCount => CountHashboards(2);
@@ -339,6 +384,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public AsyncRelayCommand ScanCommand { get; }
     public AsyncRelayCommand ApplyTunerCommand { get; }
     public AsyncRelayCommand ApplyPoolsCommand { get; }
+    public AsyncRelayCommand ApplyTargetCommand { get; }
+    public AsyncRelayCommand ApplyDpsCommand { get; }
+    public AsyncRelayCommand ApplyCoolingCommand { get; }
     public RelayCommand CancelScanCommand { get; }
     public RelayCommand AddRangeCommand { get; }
     public RelayCommand RemoveRangeCommand { get; }
@@ -365,6 +413,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         CancelScanCommand = new(CancelScan, () => IsScanning);
         ApplyTunerCommand = new(() => ApplyTunerAsync(SelectedTuner), () => !IsScanning);
         ApplyPoolsCommand = new(ApplyPoolsAsync, () => !IsScanning);
+        ApplyTargetCommand = new(ApplyTargetAsync, () => !IsScanning);
+        ApplyDpsCommand = new(ApplyDpsAsync, () => !IsScanning);
+        ApplyCoolingCommand = new(ApplyCoolingAsync, () => !IsScanning);
         AddRangeCommand = new(AddRange);
         RemoveRangeCommand = new(RemoveSelectedRange, CanRemoveSelectedRange);
         MoveRangeUpCommand = new(MoveSelectedRangeUp, CanMoveSelectedRangeUp);
@@ -376,6 +427,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ScanCommand.ExecutionFailed += HandleCommandFailure;
         ApplyTunerCommand.ExecutionFailed += HandleCommandFailure;
         ApplyPoolsCommand.ExecutionFailed += HandleCommandFailure;
+        ApplyTargetCommand.ExecutionFailed += HandleCommandFailure;
+        ApplyDpsCommand.ExecutionFailed += HandleCommandFailure;
+        ApplyCoolingCommand.ExecutionFailed += HandleCommandFailure;
 
         var preferences = ApplicationPreferencesStore.Load();
         _scanConcurrency = preferences.ScanConcurrency;
@@ -630,6 +684,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         RequestClearGridSelection?.Invoke();
         _gridSelection.Clear();
         SelectedCount = 0;
+        NotifyDpsSelectionState();
         Devices.Clear();
         OnlineCount = 0;
         FailedCount = 0;
@@ -891,6 +946,100 @@ public sealed class MainViewModel : INotifyPropertyChanged
         });
     }
 
+    private async Task ApplyTargetAsync()
+    {
+        var targets = SelectedDevices();
+        if (targets.Count == 0) { Status = "Выберите онлайн-устройства в таблице для применения Target."; return; }
+        if (!TryReadPositiveNumber(TargetValueText, out var value) ||
+            (TargetModeSelection == TargetMode.Power && (value > long.MaxValue || value != Math.Truncate(value))))
+        { Status = "Target должен быть положительным числом; Power указывается целыми ваттами."; return; }
+
+        var unit = TargetModeSelection == TargetMode.Power ? "W" : "TH/s";
+        var preview = BuildLimitedPreview($"ПРЕДПРОСМОТР · Target {value.ToString("0.###", CultureInfo.InvariantCulture)} {unit}", targets.Count,
+            targets.Select(row => $"{row.Ip} — {row.Model}; tuner {row.Tuner}"), 8) +
+            "\n\nПеред записью каждый ASIC проверит собственные Target constraints; результат подтвердится повторным чтением конфигурации. Продолжить?";
+        if (ConfirmBatch?.Invoke(preview) != true) { Status = "Операция отменена."; return; }
+
+        await RunBatchAsync(targets, async row =>
+        {
+            var result = await _api.SetTargetAsync(row.Snapshot.Address, CurrentCredentials(), new(TargetModeSelection, value), CancellationToken.None);
+            row.Operation = result.Success ? "Target подтверждён" : result.Message;
+            return result;
+        });
+    }
+
+    private async Task ApplyDpsAsync()
+    {
+        var selected = SelectedDevices();
+        var targets = selected.Where(row => row.Snapshot.CurrentTuner == TunerType.Normal).ToList();
+        if (targets.Count == 0) { Status = "DPS доступен только для выбранных ASIC с обычным (Normal) тюнером."; return; }
+        if (!TryReadPositiveNumber(DpsStepText, out var step) || !TryReadPositiveNumber(DpsMinimumTargetText, out var minimum) ||
+            (TargetModeSelection == TargetMode.Power && (step != Math.Truncate(step) || minimum != Math.Truncate(minimum))) ||
+            DpsOnStartTargetPercent is < 0 or > 100 || DpsShutdownDurationHours is < 0 or > 8760 || DpsModeSelection is not (1 or 2))
+        { Status = "Проверьте DPS: шаг/минимум должны быть положительными (Power — целые W), старт 0–100%, режим Normal/Boost, длительность 0–8760 ч."; return; }
+
+        var unit = TargetModeSelection == TargetMode.Power ? "W" : "TH/s";
+        var omitted = selected.Count - targets.Count;
+        var preview = BuildLimitedPreview($"ПРЕДПРОСМОТР · DPS {(DpsEnabled ? "включить" : "выключить")}", targets.Count,
+            targets.Select(row => $"{row.Ip} — {row.Model}; Normal tuner; шаг {step:0.###} {unit}, минимум {minimum:0.###} {unit}"), 8) +
+            (omitted > 0 ? $"\n… пропущено {omitted} выбранных устройств без Normal tuner." : "") +
+            "\n\nConstraints будут проверены на каждом ASIC, а записанные DPS-поля — перечитаны. Продолжить?";
+        if (ConfirmBatch?.Invoke(preview) != true) { Status = "Операция отменена."; return; }
+
+        var settings = new DpsSettings(DpsEnabled, TargetModeSelection, step, minimum, DpsModeSelection,
+            DpsOnStartTargetPercent, DpsShutdownEnabled, DpsShutdownDurationHours);
+        await RunBatchAsync(targets, async row =>
+        {
+            var result = await _api.SetDpsAsync(row.Snapshot.Address, CurrentCredentials(), settings, CancellationToken.None);
+            row.Operation = result.Success ? "DPS подтверждён" : result.Message;
+            return result;
+        });
+    }
+
+    private async Task ApplyCoolingAsync()
+    {
+        var targets = SelectedDevices();
+        if (targets.Count == 0) { Status = "Выберите онлайн-устройства в таблице для применения Cooling."; return; }
+        if (!TryReadPositiveOrZero(TargetTemperatureText, out var targetTemperature) ||
+            !TryReadPositiveOrZero(HotTemperatureText, out var hotTemperature) ||
+            !TryReadPositiveOrZero(DangerousTemperatureText, out var dangerousTemperature) ||
+            targetTemperature > hotTemperature || hotTemperature > dangerousTemperature ||
+            (CoolingModeSelection == CoolingMode.Auto && MinimumFanSpeedPercent >= MaximumFanSpeedPercent))
+        { Status = "Проверьте Cooling: температуры должны идти по возрастанию (0–200 °C), минимум вентилятора — быть ниже максимума."; return; }
+        if (CoolingModeSelection is CoolingMode.Immersion or CoolingMode.Hydro && PauseModeSelection != CoolingPauseMode.Auto)
+        { Status = "Ручной fan-pause режим не поддерживается API для Immersion/Hydro; используйте Auto cooling или режим паузы Auto."; return; }
+
+        var preview = BuildLimitedPreview($"ПРЕДПРОСМОТР · Cooling: {CoolingModeSelection}", targets.Count,
+            targets.Select(row => $"{row.Ip} — {row.Model}; цель {targetTemperature:0.#} °C, высокая {hotTemperature:0.#} °C, опасная {dangerousTemperature:0.#} °C"), 8) +
+            "\n\nПоддерживаемые поля и диапазоны проверятся по constraints каждого ASIC. Режим Cooling может сбросить нерелевантные параметры. Продолжить?";
+        if (ConfirmBatch?.Invoke(preview) != true) { Status = "Операция отменена."; return; }
+
+        var settings = new CoolingSettings(CoolingModeSelection, targetTemperature, hotTemperature, dangerousTemperature,
+            CoolingModeSelection == CoolingMode.Auto, ManualFanSpeedPercent, MinimumFanSpeedPercent, MaximumFanSpeedPercent,
+            PauseModeSelection, PauseFanSpeedPercent, PauseRuntimeSelection);
+        await RunBatchAsync(targets, async row =>
+        {
+            var result = await _api.SetCoolingAsync(row.Snapshot.Address, CurrentCredentials(), settings, CancellationToken.None);
+            row.Operation = result.Success ? "Cooling подтверждён" : result.Message;
+            return result;
+        });
+    }
+
+    private static bool TryReadPositiveNumber(string text, out double value) =>
+        (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
+         double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value)) && double.IsFinite(value) && value > 0;
+
+    private static bool TryReadPositiveOrZero(string text, out double value) =>
+        (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
+         double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value)) && double.IsFinite(value) && value is >= 0 and <= 200;
+
+    private void NotifyDpsSelectionState()
+    {
+        PropertyChanged?.Invoke(this, new(nameof(NormalSelectedCount)));
+        PropertyChanged?.Invoke(this, new(nameof(HasNormalSelectedDevices)));
+        ApplyDpsCommand.NotifyCanExecuteChanged();
+    }
+
     private static string BuildLimitedPreview(string title, int totalItems, IEnumerable<string> items, int maximumVisibleItems)
     {
         var visibleItems = items.Take(maximumVisibleItems).ToArray();
@@ -943,8 +1092,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private List<DeviceRow> SelectedDevices() =>
         _gridSelection.Where(row => row.Snapshot.Error is null).ToList();
 
-    private void UpdateSelectedCount() =>
+    private void UpdateSelectedCount()
+    {
         SelectedCount = _gridSelection.Count;
+        NotifyDpsSelectionState();
+    }
 
     private void HandleCommandFailure(Exception error) =>
         Status = $"Операция не завершена: {SafeMessage(error)}";

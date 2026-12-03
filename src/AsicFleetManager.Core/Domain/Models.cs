@@ -10,6 +10,39 @@ public enum TunerType
     Continuous = 2
 }
 
+public enum TargetMode { Power = 1, Hashrate = 2 }
+public enum CoolingMode { Auto, Manual, Immersion, Hydro }
+public enum CoolingPauseMode { Auto, Manual }
+public enum FanPauseRuntime { Limited = 1, Indefinite = 2 }
+
+/// <summary>Цель, записываемая в Configuration → Performance.</summary>
+public sealed record TargetSettings(TargetMode Mode, double Value);
+
+/// <summary>Параметры Dynamic Performance Scaling для обычного тюнера.</summary>
+public sealed record DpsSettings(
+    bool Enabled,
+    TargetMode TargetMode,
+    double Step,
+    double MinimumTarget,
+    int Mode,
+    int OnStartTargetPercent,
+    bool ShutdownEnabled,
+    int ShutdownDurationHours);
+
+/// <summary>Параметры охлаждения; fan speed в UI задаётся процентом от 0 до 100.</summary>
+public sealed record CoolingSettings(
+    CoolingMode Mode,
+    double TargetTemperature,
+    double HotTemperature,
+    double DangerousTemperature,
+    bool AutomaticFanControl,
+    int ManualFanSpeedPercent,
+    int MinimumFanSpeedPercent,
+    int MaximumFanSpeedPercent,
+    CoolingPauseMode PauseMode,
+    int PauseFanSpeedPercent,
+    FanPauseRuntime PauseRuntime);
+
 /// <summary>Секреты передаются только сервисному слою и никогда не форматируются в журнал.</summary>
 public sealed record MinerCredentials(string Username, string Password);
 
