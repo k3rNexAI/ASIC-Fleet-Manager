@@ -38,6 +38,7 @@ public partial class MainWindow : Window
             DeviceGrid.UnselectAllCells();
         };
         _viewModel.TableSettingsChanged += ApplyTableSettings;
+        _viewModel.PropertyChanged += ViewModel_PropertyChanged;
         Closed += MainWindow_OnClosed;
         DataContext = _viewModel;
         _operationColumn = DeviceGrid.Columns.Single(column => column.SortMemberPath == nameof(DeviceRow.Operation));
@@ -48,6 +49,7 @@ public partial class MainWindow : Window
         ApplyTableSettings();
         ApplySortDescriptions();
         UpdateSortHeaders();
+        UpdateDeviceFilterButtonStyles();
     }
 
     private void Devices_OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -333,6 +335,38 @@ public partial class MainWindow : Window
     {
         var settings = new SettingsWindow(_viewModel) { Owner = this };
         settings.ShowDialog();
+    }
+
+    private void DeviceFilterButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string filter })
+            _viewModel.SetDeviceFilter(filter);
+    }
+
+    private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.ActiveDeviceFilter))
+            UpdateDeviceFilterButtonStyles();
+    }
+
+    private void UpdateDeviceFilterButtonStyles()
+    {
+        SetFilterButton(FilterAllButton, "All");
+        SetFilterButton(FilterOnlineButton, "Online");
+        SetFilterButton(FilterErrorsButton, "Errors");
+        SetFilterButton(FilterSelectedButton, "Selected");
+
+        void SetFilterButton(Button button, string filter)
+        {
+            var active = _viewModel.ActiveDeviceFilter == filter;
+            button.Background = active
+                ? (System.Windows.Media.Brush)FindResource("SelectedBrush")
+                : System.Windows.Media.Brushes.White;
+            button.BorderBrush = active
+                ? (System.Windows.Media.Brush)FindResource("AccentBrush")
+                : (System.Windows.Media.Brush)FindResource("BorderBrush");
+            button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+        }
     }
 
     private void RangeGrid_OnPreviewMouseMove(object sender, MouseEventArgs e)

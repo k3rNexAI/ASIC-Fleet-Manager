@@ -166,6 +166,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _completed;
     private int _total;
     private int _onlineCount;
+    private int _failedCount;
     private int _selectedCount;
     private int _scanConcurrency = 64;
     private int _probeTimeoutSeconds = 5;
@@ -173,6 +174,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _isScanning;
     private bool _onlySuccess = true;
     private bool _monitoringEnabled = true;
+    private string _activeDeviceFilter = "All";
     private CancellationTokenSource? _liveMetricsCancellation;
 
     public ObservableCollection<ScanRangeEntry> ScanRanges { get; } = [];
@@ -213,7 +215,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int Completed { get => _completed; private set => Set(ref _completed, value); }
     public int Total { get => _total; private set => Set(ref _total, value); }
     public int OnlineCount { get => _onlineCount; private set => Set(ref _onlineCount, value); }
+    public int DeviceCount => Devices.Count;
+    public int FailedCount { get => _failedCount; private set => Set(ref _failedCount, value); }
     public int SelectedCount { get => _selectedCount; private set => Set(ref _selectedCount, value); }
+    public string ActiveDeviceFilter
+    {
+        get => _activeDeviceFilter;
+        private set
+        {
+            if (_activeDeviceFilter == value) return;
+            _activeDeviceFilter = value;
+            PropertyChanged?.Invoke(this, new(nameof(ActiveDeviceFilter)));
+            DeviceView.Refresh();
+        }
+    }
     public double ProgressPercent { get => _progressPercent; private set => Set(ref _progressPercent, value); }
     public bool IsScanning
     {
@@ -297,7 +312,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public MainViewModel()
     {
         DeviceView = CollectionViewSource.GetDefaultView(Devices);
-        DeviceView.Filter = item => !OnlySuccess || item is DeviceRow row && row.Snapshot.Error is null;
+        DeviceView.Filter = FilterDevice;
         DeviceView.SortDescriptions.Add(new SortDescription(nameof(DeviceRow.IpSortKey), ListSortDirection.Ascending));
         TableSettings = DeviceTablePreferencesStore.Load();
         TableSettings.PropertyChanged += (_, _) =>
@@ -349,6 +364,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var row in removed) _gridSelection.Remove(row);
         foreach (var row in added) _gridSelection.Add(row);
         UpdateSelectedCount();
+        if (ActiveDeviceFilter == "Selected") DeviceView.Refresh();
     }
 
     public void ReplaceGridSelection(IEnumerable<DeviceRow> selected)
@@ -356,6 +372,29 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _gridSelection.Clear();
         foreach (var row in selected) _gridSelection.Add(row);
         UpdateSelectedCount();
+        if (ActiveDeviceFilter == "Selected") DeviceView.Refresh();
+    }
+
+    public void SetDeviceFilter(string filter)
+    {
+        ActiveDeviceFilter = filter is "Online" or "Errors" or "Selected" ? filter : "All";
+    }
+
+    private bool FilterDevice(object? item)
+    {
+        if (item is not DeviceRow row) return false;
+        var isOnline = row.Snapshot.Error is null;
+        var matchesFilter = ActiveDeviceFilter switch
+        {
+            "Online" => isOnline,
+            "Errors" => !isOnline,
+            "Selected" => _gridSelection.Contains(row),
+            _ => true
+        };
+        if (!matchesFilter) return false;
+
+        // The explicit Errors filter overrides the Settings-only-success preference.
+        return !OnlySuccess || isOnline || ActiveDeviceFilter == "Errors";
     }
 
     private void AddRange()
@@ -461,6 +500,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedCount = 0;
         Devices.Clear();
         OnlineCount = 0;
+        FailedCount = 0;
+        PropertyChanged?.Invoke(this, new(nameof(DeviceCount)));
         Completed = 0;
         Total = addresses.Length;
         ProgressPercent = 0;
@@ -492,6 +533,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     while (pendingUiRows.TryDequeue(out var row)) Devices.Add(row);
                     Completed = countToShow;
                     OnlineCount = Devices.Count(row => row.Snapshot.Error is null);
+                    FailedCount = Devices.Count - OnlineCount;
+                    PropertyChanged?.Invoke(this, new(nameof(DeviceCount)));
                     ProgressPercent = Total == 0 ? 0 : Math.Min(100, countToShow * 100d / Total);
                     if (!scanToken.IsCancellationRequested)
                         Status = $"Сканирование: {countToShow}/{Total} · онлайн {OnlineCount}";

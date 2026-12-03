@@ -196,6 +196,7 @@ Assert(mainWindowXaml.Contains("SelectionUnit=\"CellOrRowHeader\"", StringCompar
     "Таблица должна поддерживать выделение/копирование ячеек, перемещение колонок и горизонтальную прокрутку.");
 Assert(mainWindowXaml.Contains("AreAllRangesEnabled", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("AreAllRangesEnabled", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("x:Name=\"RangeSelectAllRow\"", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("EnableAllRangesCommand", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("DisableAllRangesCommand", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("AutoImport", StringComparison.Ordinal) &&
@@ -205,7 +206,19 @@ Assert(mainWindowXaml.Contains("AreAllRangesEnabled", StringComparison.Ordinal) 
        mainWindowXaml.Contains("FontSize=\"10\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid.RowHeight = RowHeightForFontSize(RangeGrid.FontSize)", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid.FontSize", StringComparison.Ordinal),
-    "Диапазоны должны управляться одним чекбоксом, сохранять компактный шрифт с высотой строк по содержимому, а автоимпорт полностью отсутствовать.");
+       "Диапазоны должны управляться одним чекбоксом, сохранять компактный шрифт с высотой строк по содержимому, а автоимпорт полностью отсутствовать.");
+Assert(mainWindowXaml.Contains("TabStripPlacement=\"Left\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("<Setter Property=\"Width\" Value=\"106\" />", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("<Setter Property=\"Height\" Value=\"34\" />", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("FilterAllButton", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("FilterOnlineButton", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("FilterErrorsButton", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("FilterSelectedButton", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("DeviceFilterButton_OnClick", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("DeviceView.Filter = FilterDevice", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SetDeviceFilter(string filter)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("FailedCount", StringComparison.Ordinal),
+    "Сводка должна фильтровать таблицу по устройствам, ошибкам и выборке; навигация по разделам располагается сбоку с одинаковыми кнопками.");
 Assert(mainWindowXaml.Contains("Header=\"Пулы\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Header=\"Target\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Header=\"Тюнер\"", StringComparison.Ordinal) &&
@@ -231,7 +244,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.1</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.2</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -294,7 +307,7 @@ Assert(mainWindowXaml.Contains("Pool1Password, UpdateSourceTrigger=PropertyChang
 Assert(mainWindowXaml.Contains("VirtualizingPanel.ScrollUnit=\"Pixel\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("RequestBringIntoView=\"RangeGrid_OnRequestBringIntoView\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("!RangeGrid.IsKeyboardFocusWithin", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("<RowDefinition Height=\"*\" MinHeight=\"190\" />", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("<RowDefinition Height=\"*\" MinHeight=\"190\" MaxHeight=\"270\" />", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("<RowDefinition Height=\"4*\" MinHeight=\"240\" />", StringComparison.Ordinal),
     "Список диапазонов должен оставаться компактным, а таблица результатов сканирования — занимать увеличенную долю высоты.");
 Assert(appXaml.Contains("<Style TargetType=\"Button\">", StringComparison.Ordinal) &&
@@ -323,7 +336,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured/current targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.1 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.2 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
