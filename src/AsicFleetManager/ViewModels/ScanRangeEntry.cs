@@ -49,3 +49,6 @@ public sealed class ScanRangeEntry : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new(propertyName));
     }
 }
+
+/// <summary>One item rendered in the range list; the select-all row is not a scannable range.</summary>
+public sealed record ScanRangeListRow(ScanRangeEntry? Entry, bool IsSelectAll);

@@ -108,6 +108,18 @@ Assert(fanCounts is { Working: 2, Total: 3 },
     "Only fans reporting RPM greater than zero are counted as running.");
 Assert(BraiinsTelemetryParser.ReadFanCounts(JsonDocument.Parse("{}").RootElement) is null,
     "Unavailable cooling state must remain distinct from a zero-fan response.");
+const string hashboardsJson = """{"hashboards":[{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":1000}}}},{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":0}}}},{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":500}}}}]}""";
+using var hashboardsDocument = JsonDocument.Parse(hashboardsJson);
+Assert(BraiinsTelemetryParser.ReadHashboardCounts(hashboardsDocument.RootElement) is { Working: 2, Total: 3 },
+    "Hashboard state must count only boards with a positive per-board real hashrate.");
+const string zeroHashboardsJson = """{"hashboards":[{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":0}}}},{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":0}}}},{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":0}}}}]}""";
+using var zeroHashboardsDocument = JsonDocument.Parse(zeroHashboardsJson);
+Assert(BraiinsTelemetryParser.ReadHashboardCounts(zeroHashboardsDocument.RootElement) is { Working: 0, Total: 3 },
+    "Zero hash must be distinguishable from missing hashboard telemetry.");
+Assert(BraiinsTelemetryParser.ReadHashboardCounts(JsonDocument.Parse("{}").RootElement) is null,
+    "Unavailable hashboard telemetry must not be misclassified as zero hash.");
+Assert(BraiinsTelemetryParser.ReadHashboardCounts(JsonDocument.Parse("""{"hashboards":[{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":0}}}},{"stats":{}}]}""").RootElement) is null,
+    "Incomplete per-board telemetry must remain unknown rather than counting the ASIC as zero hash.");
 const string camelCaseStatsJson = """{"minerStats":{"realHashrate":{"last5s":{"gigahashPerSecond":1000},"last_5m":{"gigahash_per_second":2000}}}}""";
 using var camelCaseStatsDocument = JsonDocument.Parse(camelCaseStatsJson);
 Assert(BraiinsMetricsParser.ReadHashrateThs(camelCaseStatsDocument.RootElement) == 2 &&
@@ -192,33 +204,45 @@ Assert(mainWindowXaml.Contains("Sorting=\"DeviceGrid_OnSorting\"", StringCompari
 Assert(mainWindowXaml.Contains("SelectionUnit=\"CellOrRowHeader\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("ClipboardCopyMode=\"ExcludeHeader\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("CanUserReorderColumns=\"True\"", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("ScrollViewer.HorizontalScrollBarVisibility=\"Auto\"", StringComparison.Ordinal),
-    "Таблица должна поддерживать выделение/копирование ячеек, перемещение колонок и горизонтальную прокрутку.");
+       mainWindowXaml.Contains("ScrollViewer.HorizontalScrollBarVisibility=\"Visible\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("ScrollViewer.CanContentScroll=\"True\"", StringComparison.Ordinal),
+    "Таблица должна поддерживать выделение/копирование ячеек, перемещение колонок и доступную горизонтальную прокрутку.");
 Assert(mainWindowXaml.Contains("AreAllRangesEnabled", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("AreAllRangesEnabled", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("x:Name=\"RangeSelectAllRow\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("ItemsSource=\"{Binding RangeListRows, Mode=OneWay}\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("IsSelectAll", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RangeListRows.Add(new(null, true))", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("RangeSelectAllRow", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("Диапазоны для сканирования", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("Отметьте сети для сканирования", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("EnableAllRangesCommand", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("DisableAllRangesCommand", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("AutoImport", StringComparison.Ordinal) &&
        !mainViewModelSource.Contains("AutoImport", StringComparison.Ordinal) &&
        !mainViewModelSource.Contains("NetworkInterface", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("HeadersVisibility=\"None\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("FontSize=\"10\"", StringComparison.Ordinal) &&
-       mainWindowCodeBehind.Contains("RangeGrid.RowHeight = RowHeightForFontSize(RangeGrid.FontSize)", StringComparison.Ordinal) &&
-       mainWindowCodeBehind.Contains("RangeGrid.FontSize", StringComparison.Ordinal),
-       "Диапазоны должны управляться одним чекбоксом, сохранять компактный шрифт с высотой строк по содержимому, а автоимпорт полностью отсутствовать.");
+       mainWindowXaml.Contains("VirtualizingPanel.ScrollUnit=\"Pixel\"", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("ListBoxItem { DataContext: ScanRangeListRow row }", StringComparison.Ordinal),
+    "Выбрать все должно прокручиваться первым пунктом списка диапазонов без дополнительных заголовков.");
 Assert(mainWindowXaml.Contains("TabStripPlacement=\"Left\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("<Setter Property=\"Width\" Value=\"106\" />", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("<Setter Property=\"Height\" Value=\"34\" />", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("FilterAllButton", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("FilterOnlineButton", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("FilterErrorsButton", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("FilterSelectedButton", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("FilterHashboardZeroButton", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("FilterHashboardThreeButton", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("FilterFanOneButton", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("FilterFanFourButton", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("FilterAllButton", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("FilterErrorsButton", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("FilterSelectedButton", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("DeviceFilterButton_OnClick", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("DeviceView.Filter = FilterDevice", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("SetDeviceFilter(string filter)", StringComparison.Ordinal) &&
-       mainViewModelSource.Contains("FailedCount", StringComparison.Ordinal),
-    "Сводка должна фильтровать таблицу по устройствам, ошибкам и выборке; навигация по разделам располагается сбоку с одинаковыми кнопками.");
+       mainViewModelSource.Contains("TotalHashboardCount == 3", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("TotalFanCount == 4", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("DeviceFilterButtonStyle", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("_deviceFilterButtons", StringComparison.Ordinal),
+    "Сводка должна фильтровать по онлайн, работающим платам и вентиляторам, кнопки должны иметь полную обводку.");
 Assert(mainWindowXaml.Contains("Header=\"Пулы\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Header=\"Target\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Header=\"Тюнер\"", StringComparison.Ordinal) &&
@@ -235,8 +259,8 @@ Assert(settingsWindowXaml.Contains("Header=\"Сканирование\"", String
     "Параллельность должна вводиться вручную в диапазоне 1–512 вместе с параметрами скана в окне настроек.");
 Assert(mainWindowXaml.Contains("TextWrapping=\"NoWrap\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("TextWrapping.NoWrap", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("ScrollViewer.HorizontalScrollBarVisibility=\"Auto\"", StringComparison.Ordinal),
-    "Строки данных не должны переноситься; если таблица шире окна, должна появляться горизонтальная прокрутка.");
+       mainWindowXaml.Contains("ScrollViewer.HorizontalScrollBarVisibility=\"Visible\"", StringComparison.Ordinal),
+    "Строки данных не должны переноситься, боковая прокрутка таблицы сканов должна быть доступна.");
 Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortValue\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Потребление (≈ W)", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Fans (работают/всего)", StringComparison.Ordinal) &&
@@ -244,19 +268,20 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.2</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.3</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
     "Единственный источник версии должен быть csproj Version, а версия сборки отображается в заголовке окна.");
 Assert(apiClientSource.Contains("/api/v1/cooling/state", StringComparison.Ordinal) &&
+       apiClientSource.Contains("/api/v1/miner/hw/hashboards", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/performance/tuner-state", StringComparison.Ordinal) &&
        apiClientSource.Contains("BraiinsPoolGroupsParser.Parse(configuration?.RootElement)", StringComparison.Ordinal) &&
        apiClientSource.Contains("BraiinsTelemetryParser.ReadTarget(tunerState?.RootElement)", StringComparison.Ordinal) &&
        apiClientSource.Contains("TimeSpan.FromSeconds(1)", StringComparison.Ordinal) &&
        !apiClientSource.Contains("Task.WhenAll(new Task[] { detailsTask", StringComparison.Ordinal) &&
        !apiClientSource.Contains("var pools = await TryGetJsonAsync(address, \"/api/v1/pools/\"", StringComparison.Ordinal),
-    "Скан читает target из уже получаемой конфигурации, опрашивает cooling с коротким timeout и не создаёт параллельную REST-нагрузку.");
+    "Скан читает target и коротко опрашивает hashboard/cooling телеметрию без параллельной REST-нагрузки.");
 Assert(settingsWindowXaml.Contains("Header=\"Таблица устройств\"", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("TableSettings.ShowTarget", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("TableSettings.ShowApproximatePower", StringComparison.Ordinal) &&
@@ -318,7 +343,7 @@ Assert(appXaml.Contains("<Style TargetType=\"Button\">", StringComparison.Ordina
        mainWindowCodeBehind.Contains("Math.Ceiling(fontSize * 1.35 + 4)", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("TextBlock.TextAlignmentProperty, TextAlignment.Center", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Property=\"TextAlignment\" Value=\"Center\"", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("Property=\"Padding\" Value=\"2\"", StringComparison.Ordinal),
+       mainWindowXaml.Contains("Margin=\"1\" Height=\"23\" Padding=\"2\"", StringComparison.Ordinal),
     "Текст кнопок и таблиц должен центрироваться, высота device-строк меняться вслед за шрифтом, а у диапазонов должны быть компактные отступы.");
 Assert(batchConfirmationXaml.Contains("Content=\"Отмена\"", StringComparison.Ordinal) &&
        batchConfirmationXaml.Contains("Content=\"Продолжить\" Height=\"30\"", StringComparison.Ordinal) &&
@@ -336,12 +361,13 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured/current targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.2 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.3 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
 Console.WriteLine("PASS: live hashrate trend colors, bounded preview, manual concurrency, compact ranges, and removed auto-import.");
 Console.WriteLine("PASS: pixel-scrolling range list, independent pool/worker visibility, configurable table font, and equal-height content-sized confirmation buttons.");
+Console.WriteLine("PASS: 0/3–3/3 hashboard and 1/4–4/4 fan filters with safe handling of missing telemetry and visible horizontal scrolling.");
 
 static string FindRepositoryRoot()
 {

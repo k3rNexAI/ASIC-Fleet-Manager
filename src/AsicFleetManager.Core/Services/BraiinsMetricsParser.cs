@@ -12,15 +12,21 @@ public static class BraiinsMetricsParser
     /// </summary>
     public static double? ReadHashrateThs(JsonElement? statistics)
     {
+        var realHashrate = ReadRealHashrate(statistics);
+        return ReadHashrateFromRealHashrate(realHashrate);
+    }
+
+    /// <summary>Reads a hashboard or miner real_hashrate object and returns its best available TH/s window.</summary>
+    public static double? ReadHashrateFromRealHashrate(JsonElement? realHashrate)
+    {
         foreach (var window in new[] { "last_5m", "last_1m", "last_15m", "last_30m", "last_1h", "last_24h", "last_30s", "last_15s", "last_5s", "since_restart", "sinceRestart" })
-        {
-            if (ReadWindowThs(statistics, window) is { } rate) return rate;
-        }
+            if (ReadWindowThs(realHashrate, window) is { } rate) return rate;
         return null;
     }
 
     /// <summary>Returns the documented last_5s rate, or null when unavailable (no fallback to stale windows).</summary>
-    public static double? ReadRealtimeHashrateThs(JsonElement? statistics) => ReadWindowThs(statistics, "last_5s");
+    public static double? ReadRealtimeHashrateThs(JsonElement? statistics) =>
+        ReadWindowThs(ReadRealHashrate(statistics), "last_5s");
 
     /// <summary>Reads Braiins' explicitly approximated power consumption in watts.</summary>
     public static double? ReadApproximatePowerWatts(JsonElement? statistics)
@@ -45,12 +51,18 @@ public static class BraiinsMetricsParser
         return null;
     }
 
-    private static double? ReadWindowThs(JsonElement? statistics, string window)
+    private static JsonElement? ReadRealHashrate(JsonElement? statistics)
     {
         if (statistics is not { ValueKind: JsonValueKind.Object } root ||
             !TryGetProperty(root, out var minerStats, "miner_stats", "minerStats") ||
-            !TryGetProperty(minerStats, out var realHashrate, "real_hashrate", "realHashrate") ||
-            !TryGetProperty(realHashrate, out var value, window) ||
+            !TryGetProperty(minerStats, out var realHashrate, "real_hashrate", "realHashrate")) return null;
+        return realHashrate;
+    }
+
+    private static double? ReadWindowThs(JsonElement? realHashrate, string window)
+    {
+        if (realHashrate is not { ValueKind: JsonValueKind.Object } root ||
+            !TryGetProperty(root, out var value, window) ||
             !TryGetProperty(value, out var rate, "gigahash_per_second", "gigahashPerSecond") ||
             !TryReadDouble(rate, out var gigaHashPerSecond)) return null;
 

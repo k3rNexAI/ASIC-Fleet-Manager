@@ -32,6 +32,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         using var statistics = await TryGetJsonAsync(address, "/api/v1/miner/stats", token, cancellationToken);
         using var tunerState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/performance/tuner-state", token, TimeSpan.FromSeconds(1), cancellationToken);
         using var coolingState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/cooling/state", token, TimeSpan.FromSeconds(1), cancellationToken);
+        using var hashboardState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/miner/hw/hashboards", token, TimeSpan.FromSeconds(1), cancellationToken);
 
         var root = details.RootElement;
         var firmware = FirstString(root, "bos_version", "current") ??
@@ -48,6 +49,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         if (target.PowerWatts is null && target.HashrateThs is null)
             target = BraiinsTelemetryParser.ReadTarget(configuration?.RootElement);
         var fans = BraiinsTelemetryParser.ReadFanCounts(coolingState?.RootElement);
+        var hashboards = BraiinsTelemetryParser.ReadHashboardCounts(hashboardState?.RootElement);
 
         return new MinerSnapshot
         {
@@ -64,6 +66,8 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             TargetPowerWatts = target.PowerWatts,
             TargetHashrateThs = target.HashrateThs,
             ApproximatePowerWatts = BraiinsMetricsParser.ReadApproximatePowerWatts(statistics?.RootElement),
+            WorkingHashboardCount = hashboards?.Working,
+            TotalHashboardCount = hashboards?.Total,
             WorkingFanCount = fans?.Working,
             TotalFanCount = fans?.Total,
             ElapsedSeconds = BraiinsMetricsParser.ReadElapsedSeconds(root),

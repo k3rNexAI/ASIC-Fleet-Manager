@@ -65,6 +65,29 @@ public static class BraiinsTelemetryParser
         return (working, total);
     }
 
+    /// <summary>Counts hashboards whose reported real hashrate is greater than zero.</summary>
+    public static (int Working, int Total)? ReadHashboardCounts(JsonElement? document)
+    {
+        if (document is not { ValueKind: JsonValueKind.Object } root ||
+            !TryGetProperty(root, out var boards, "hashboards") || boards.ValueKind != JsonValueKind.Array) return null;
+
+        var total = 0;
+        var working = 0;
+        foreach (var board in boards.EnumerateArray())
+        {
+            if (board.ValueKind != JsonValueKind.Object ||
+                !TryGetProperty(board, out var stats, "stats") ||
+                !TryGetProperty(stats, out var realHashrate, "real_hashrate", "realHashrate")) return null;
+
+            var hashRate = BraiinsMetricsParser.ReadHashrateFromRealHashrate(realHashrate);
+            if (hashRate is null) return null;
+            total++;
+            if (hashRate > 0) working++;
+        }
+
+        return (working, total);
+    }
+
     private static bool TryGetProperty(JsonElement source, out JsonElement value, params string[] names)
     {
         if (source.ValueKind == JsonValueKind.Object)

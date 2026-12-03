@@ -162,6 +162,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _pool3WorkerPrefix = "";
     private string _pool3Password = "";
     private ScanRangeEntry? _selectedRange;
+    private ScanRangeListRow? _selectedRangeRow;
     private TunerType _selectedTuner = TunerType.Continuous;
     private int _completed;
     private int _total;
@@ -174,10 +175,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _isScanning;
     private bool _onlySuccess = true;
     private bool _monitoringEnabled = true;
-    private string _activeDeviceFilter = "All";
+    private string _activeDeviceFilter = "Online";
     private CancellationTokenSource? _liveMetricsCancellation;
 
     public ObservableCollection<ScanRangeEntry> ScanRanges { get; } = [];
+    public ObservableCollection<ScanRangeListRow> RangeListRows { get; } = [];
     public ObservableCollection<DeviceRow> Devices { get; } = [];
     public ICollectionView DeviceView { get; }
     public DeviceTablePreferences TableSettings { get; }
@@ -205,7 +207,31 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Pool3Url { get => _pool3Url; set => Set(ref _pool3Url, value); }
     public string Pool3WorkerPrefix { get => _pool3WorkerPrefix; set => Set(ref _pool3WorkerPrefix, value); }
     public string Pool3Password { get => _pool3Password; set => Set(ref _pool3Password, value); }
-    public ScanRangeEntry? SelectedRange { get => _selectedRange; set => Set(ref _selectedRange, value); }
+    public ScanRangeEntry? SelectedRange
+    {
+        get => _selectedRange;
+        set
+        {
+            if (ReferenceEquals(_selectedRange, value)) return;
+            _selectedRange = value;
+            PropertyChanged?.Invoke(this, new(nameof(SelectedRange)));
+            SetSelectedRangeRow(value is null ? null : RangeListRows.FirstOrDefault(row => ReferenceEquals(row.Entry, value)));
+        }
+    }
+    public ScanRangeListRow? SelectedRangeRow
+    {
+        get => _selectedRangeRow;
+        set
+        {
+            if (ReferenceEquals(_selectedRangeRow, value)) return;
+            _selectedRangeRow = value;
+            PropertyChanged?.Invoke(this, new(nameof(SelectedRangeRow)));
+            var entry = value?.Entry;
+            if (ReferenceEquals(_selectedRange, entry)) return;
+            _selectedRange = entry;
+            PropertyChanged?.Invoke(this, new(nameof(SelectedRange)));
+        }
+    }
     public bool AreAllRangesEnabled
     {
         get => ScanRanges.Count > 0 && ScanRanges.All(range => range.IsEnabled);
@@ -218,6 +244,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int DeviceCount => Devices.Count;
     public int FailedCount { get => _failedCount; private set => Set(ref _failedCount, value); }
     public int SelectedCount { get => _selectedCount; private set => Set(ref _selectedCount, value); }
+    public int HashboardZeroCount => CountHashboards(0);
+    public int HashboardOneOfThreeCount => CountHashboards(1);
+    public int HashboardTwoOfThreeCount => CountHashboards(2);
+    public int HashboardThreeOfThreeCount => CountHashboards(3);
+    public int FanOneOfFourCount => CountFans(1);
+    public int FanTwoOfFourCount => CountFans(2);
+    public int FanThreeOfFourCount => CountFans(3);
+    public int FanFourOfFourCount => CountFans(4);
     public string ActiveDeviceFilter
     {
         get => _activeDeviceFilter;
@@ -353,6 +387,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var range in ScanRanges) range.PropertyChanged += ScanRange_OnPropertyChanged;
         ScanRanges.CollectionChanged += ScanRanges_OnCollectionChanged;
         SelectedRange = ScanRanges.LastOrDefault();
+        RefreshRangeListRows();
         SaveLocalPreferences();
     }
 
@@ -364,7 +399,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var row in removed) _gridSelection.Remove(row);
         foreach (var row in added) _gridSelection.Add(row);
         UpdateSelectedCount();
-        if (ActiveDeviceFilter == "Selected") DeviceView.Refresh();
     }
 
     public void ReplaceGridSelection(IEnumerable<DeviceRow> selected)
@@ -372,12 +406,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _gridSelection.Clear();
         foreach (var row in selected) _gridSelection.Add(row);
         UpdateSelectedCount();
-        if (ActiveDeviceFilter == "Selected") DeviceView.Refresh();
     }
 
     public void SetDeviceFilter(string filter)
     {
-        ActiveDeviceFilter = filter is "Online" or "Errors" or "Selected" ? filter : "All";
+        ActiveDeviceFilter = filter is "Online" or "Hashboards:0" or "Hashboards:1" or "Hashboards:2" or "Hashboards:3" or
+            "Fans:1" or "Fans:2" or "Fans:3" or "Fans:4" ? filter : "Online";
     }
 
     private bool FilterDevice(object? item)
@@ -387,14 +421,52 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var matchesFilter = ActiveDeviceFilter switch
         {
             "Online" => isOnline,
-            "Errors" => !isOnline,
-            "Selected" => _gridSelection.Contains(row),
-            _ => true
+            "Hashboards:0" => HasHashboardCount(row, 0),
+            "Hashboards:1" => HasHashboardCount(row, 1),
+            "Hashboards:2" => HasHashboardCount(row, 2),
+            "Hashboards:3" => HasHashboardCount(row, 3),
+            "Fans:1" => HasFanCount(row, 1),
+            "Fans:2" => HasFanCount(row, 2),
+            "Fans:3" => HasFanCount(row, 3),
+            "Fans:4" => HasFanCount(row, 4),
+            _ => false
         };
-        if (!matchesFilter) return false;
+        return matchesFilter && (!OnlySuccess || isOnline);
+    }
 
-        // The explicit Errors filter overrides the Settings-only-success preference.
-        return !OnlySuccess || isOnline || ActiveDeviceFilter == "Errors";
+    private int CountHashboards(int count) => Devices.Count(row => HasHashboardCount(row, count));
+    private int CountFans(int count) => Devices.Count(row => HasFanCount(row, count));
+
+    private static bool HasHashboardCount(DeviceRow row, int count) =>
+        row.Snapshot.Error is null && row.Snapshot.TotalHashboardCount == 3 && row.Snapshot.WorkingHashboardCount == count;
+
+    private static bool HasFanCount(DeviceRow row, int count) =>
+        row.Snapshot.Error is null && row.Snapshot.TotalFanCount == 4 && row.Snapshot.WorkingFanCount == count;
+
+    private void NotifyDeviceFilterCounts()
+    {
+        foreach (var propertyName in new[]
+        {
+            nameof(HashboardZeroCount), nameof(HashboardOneOfThreeCount), nameof(HashboardTwoOfThreeCount), nameof(HashboardThreeOfThreeCount),
+            nameof(FanOneOfFourCount), nameof(FanTwoOfFourCount), nameof(FanThreeOfFourCount), nameof(FanFourOfFourCount)
+        })
+            PropertyChanged?.Invoke(this, new(propertyName));
+    }
+
+    private void SetSelectedRangeRow(ScanRangeListRow? row)
+    {
+        if (ReferenceEquals(_selectedRangeRow, row)) return;
+        _selectedRangeRow = row;
+        PropertyChanged?.Invoke(this, new(nameof(SelectedRangeRow)));
+    }
+
+    private void RefreshRangeListRows()
+    {
+        var selectedRange = _selectedRange;
+        RangeListRows.Clear();
+        RangeListRows.Add(new(null, true));
+        foreach (var range in ScanRanges) RangeListRows.Add(new(range, false));
+        SetSelectedRangeRow(selectedRange is null ? null : RangeListRows.FirstOrDefault(row => ReferenceEquals(row.Entry, selectedRange)));
     }
 
     private void AddRange()
@@ -425,6 +497,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (e.NewItems is not null)
             foreach (ScanRangeEntry range in e.NewItems) range.PropertyChanged += ScanRange_OnPropertyChanged;
         PropertyChanged?.Invoke(this, new(nameof(AreAllRangesEnabled)));
+        RefreshRangeListRows();
         SaveLocalPreferences();
     }
 
@@ -502,6 +575,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnlineCount = 0;
         FailedCount = 0;
         PropertyChanged?.Invoke(this, new(nameof(DeviceCount)));
+        NotifyDeviceFilterCounts();
         Completed = 0;
         Total = addresses.Length;
         ProgressPercent = 0;
@@ -535,6 +609,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     OnlineCount = Devices.Count(row => row.Snapshot.Error is null);
                     FailedCount = Devices.Count - OnlineCount;
                     PropertyChanged?.Invoke(this, new(nameof(DeviceCount)));
+                    NotifyDeviceFilterCounts();
                     ProgressPercent = Total == 0 ? 0 : Math.Min(100, countToShow * 100d / Total);
                     if (!scanToken.IsCancellationRequested)
                         Status = $"Сканирование: {countToShow}/{Total} · онлайн {OnlineCount}";

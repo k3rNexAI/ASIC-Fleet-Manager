@@ -19,11 +19,24 @@ public partial class MainWindow : Window
     private readonly List<(DataGridColumn Column, ListSortDirection Direction)> _sortOrder = [];
     private readonly Dictionary<DataGridColumn, string> _columnHeaders = [];
     private readonly List<DataGridColumn> _dynamicPoolColumns = [];
+    private readonly Dictionary<string, Button> _deviceFilterButtons;
     private DataGridColumn? _operationColumn;
 
     public MainWindow()
     {
         InitializeComponent();
+        _deviceFilterButtons = new(StringComparer.Ordinal)
+        {
+            ["Online"] = FilterOnlineButton,
+            ["Hashboards:0"] = FilterHashboardZeroButton,
+            ["Hashboards:1"] = FilterHashboardOneButton,
+            ["Hashboards:2"] = FilterHashboardTwoButton,
+            ["Hashboards:3"] = FilterHashboardThreeButton,
+            ["Fans:1"] = FilterFanOneButton,
+            ["Fans:2"] = FilterFanTwoButton,
+            ["Fans:3"] = FilterFanThreeButton,
+            ["Fans:4"] = FilterFanFourButton
+        };
         var version = typeof(MainWindow).Assembly.GetName().Version;
         Title = $"ASIC Fleet Manager v{version?.ToString(3) ?? "0.0.0"}";
         foreach (var column in DeviceGrid.Columns)
@@ -116,7 +129,6 @@ public partial class MainWindow : Window
     {
         DeviceGrid.FontSize = _viewModel.TableSettings.FontSize;
         DeviceGrid.RowHeight = RowHeightForFontSize(DeviceGrid.FontSize);
-        RangeGrid.RowHeight = RowHeightForFontSize(RangeGrid.FontSize);
         ApplyColumnVisibility();
     }
 
@@ -351,10 +363,8 @@ public partial class MainWindow : Window
 
     private void UpdateDeviceFilterButtonStyles()
     {
-        SetFilterButton(FilterAllButton, "All");
-        SetFilterButton(FilterOnlineButton, "Online");
-        SetFilterButton(FilterErrorsButton, "Errors");
-        SetFilterButton(FilterSelectedButton, "Selected");
+        foreach (var (filter, button) in _deviceFilterButtons)
+            SetFilterButton(button, filter);
 
         void SetFilterButton(Button button, string filter)
         {
@@ -371,22 +381,22 @@ public partial class MainWindow : Window
 
     private void RangeGrid_OnPreviewMouseMove(object sender, MouseEventArgs e)
     {
-        if (ItemsControl.ContainerFromElement(RangeGrid, e.OriginalSource as DependencyObject) is DataGridRow { Item: not null } row &&
-            !ReferenceEquals(RangeGrid.SelectedItem, row.Item))
+        if (ItemsControl.ContainerFromElement(RangeGrid, e.OriginalSource as DependencyObject) is ListBoxItem { DataContext: ScanRangeListRow row } &&
+            !ReferenceEquals(RangeGrid.SelectedItem, row))
         {
-            RangeGrid.SelectedItem = row.Item;
+            RangeGrid.SelectedItem = row;
         }
     }
 
     private void RangeGrid_OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (ItemsControl.ContainerFromElement(RangeGrid, e.OriginalSource as DependencyObject) is DataGridRow { Item: not null } row)
-            RangeGrid.SelectedItem = row.Item;
+        if (ItemsControl.ContainerFromElement(RangeGrid, e.OriginalSource as DependencyObject) is ListBoxItem { DataContext: ScanRangeListRow row })
+            RangeGrid.SelectedItem = row;
     }
 
     private void RangeGrid_OnRequestBringIntoView(object sender, RequestBringIntoViewEventArgs e)
     {
-        if (e.TargetObject is DataGridRow && !RangeGrid.IsKeyboardFocusWithin)
+        if (e.TargetObject is ListBoxItem && !RangeGrid.IsKeyboardFocusWithin)
             e.Handled = true;
     }
 

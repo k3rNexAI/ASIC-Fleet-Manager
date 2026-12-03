@@ -31,6 +31,8 @@ public sealed record MinerSnapshot
     public double? TargetPowerWatts { get; init; }
     public double? TargetHashrateThs { get; init; }
     public double? ApproximatePowerWatts { get; init; }
+    public int? WorkingHashboardCount { get; init; }
+    public int? TotalHashboardCount { get; init; }
     public int? WorkingFanCount { get; init; }
     public int? TotalFanCount { get; init; }
     public long? ElapsedSeconds { get; init; }
