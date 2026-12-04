@@ -167,6 +167,25 @@ using var manualCoolingModeConfigDocument = JsonDocument.Parse(manualCoolingMode
 var manualCoolingConfig = BraiinsTelemetryParser.ReadCoolingConfiguration(manualCoolingModeConfigDocument.RootElement);
 Assert(manualCoolingConfig.CoolingMode == CoolingMode.Manual && manualCoolingConfig.PauseMode == CoolingPauseMode.Auto && manualCoolingConfig.PauseFanSpeedRatio is null,
     "Cooling configuration parser must read Manual mode and automatic fan pause without a manual speed.");
+const string alternateCoolingConfigJson = """{"temperature":{"mode":{"auto":{"pause_mode":{"mode":{"auto":{}}}},"manual":{"pause_mode":{"mode":{"manual":{"pause_cooldown_fan_speed_ratio":0.6}}}}}}}""";
+using var alternateCoolingConfigDocument = JsonDocument.Parse(alternateCoolingConfigJson);
+using var alternateCoolingStateDocument = JsonDocument.Parse("""{"cooling_mode":"COOLING_MODE_MANUAL"}""");
+var alternateCoolingConfig = BraiinsTelemetryParser.ReadCoolingConfiguration(alternateCoolingConfigDocument.RootElement, alternateCoolingStateDocument.RootElement);
+Assert(alternateCoolingConfig.CoolingMode == CoolingMode.Manual && alternateCoolingConfig.PauseMode == CoolingPauseMode.Manual && alternateCoolingConfig.PauseFanSpeedRatio == 0.6,
+    "Cooling mode state must disambiguate configurations with multiple mode branches and parse prefixed enum names.");
+var ambiguousCoolingConfig = BraiinsTelemetryParser.ReadCoolingConfiguration(alternateCoolingConfigDocument.RootElement);
+Assert(ambiguousCoolingConfig.CoolingMode is null && ambiguousCoolingConfig.PauseMode is null,
+    "Parser must not select a Cooling or pause mode based on JSON property order when several branches exist.");
+Assert(BraiinsTelemetryParser.ReadCoolingConfiguration(JsonDocument.Parse("""{"temperature":{"mode":{"manual":{"pause_mode":{"mode":"PAUSE_MODE_MANUAL","pause_cooldown_fan_speed_ratio":0.45}}}}}""").RootElement)
+           is { CoolingMode: CoolingMode.Manual, PauseMode: CoolingPauseMode.Manual, PauseFanSpeedRatio: 0.45 },
+    "Cooling parser must also support direct protobuf enum strings and pause ratio fields adjacent to the enum.");
+using var stateOnlyCoolingDocument = JsonDocument.Parse("""{"cooling":{"cooling_mode":"COOLING_MODE_AUTO","pause_mode":"PAUSE_MODE_MANUAL","pause_cooldown_fan_speed_ratio":0.4}}""");
+Assert(BraiinsTelemetryParser.ReadCoolingConfiguration(null, stateOnlyCoolingDocument.RootElement)
+           is { CoolingMode: CoolingMode.Auto, PauseMode: CoolingPauseMode.Manual, PauseFanSpeedRatio: 0.4 },
+    "When configuration/miner omits Cooling fields, explicit mode and pause values from cooling state should be used as a fallback.");
+Assert(BraiinsTelemetryParser.ReadCoolingConfiguration(JsonDocument.Parse("""{"temperature":{"mode":"COOLING_MODE_MANUAL"}}""").RootElement)
+           is { CoolingMode: CoolingMode.Manual, PauseMode: null },
+    "Cooling parser must accept a mode serialized directly as a protobuf enum string without inventing pause settings.");
 const string hashboardsJson = """{"hashboards":[{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":1000}}}},{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":0}}}},{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":500}}}}]}""";
 using var hashboardsDocument = JsonDocument.Parse(hashboardsJson);
 Assert(BraiinsTelemetryParser.ReadHashboardCounts(hashboardsDocument.RootElement) is { Working: 2, Total: 3 },
@@ -364,12 +383,14 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.10</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.11</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
     "Единственный источник версии должен быть csproj Version, а версия сборки отображается в заголовке окна.");
 Assert(apiClientSource.Contains("/api/v1/cooling/state", StringComparison.Ordinal) &&
+       apiClientSource.Contains("if (!settings.ApplyMode)", StringComparison.Ordinal) &&
+       apiClientSource.Contains("Отметьте применение режима, чтобы задать его явно.", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/miner/hw/hashboards", StringComparison.Ordinal) &&
        apiClientSource.Contains("BraiinsPoolGroupsParser.Parse(configuration?.RootElement)", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/performance/mode", StringComparison.Ordinal) &&
@@ -490,7 +511,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.10 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.11 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

@@ -83,41 +83,198 @@ public static class BraiinsTelemetryParser
         return (working, total);
     }
 
-    /// <summary>Reads configured cooling mode and fan-pause behavior from configuration/miner.</summary>
-    public static (CoolingMode? CoolingMode, CoolingPauseMode? PauseMode, double? PauseFanSpeedRatio) ReadCoolingConfiguration(JsonElement? document)
+    /// <summary>
+    /// Reads the active Cooling oneof and pause behavior. The API can serialize selected values as
+    /// strings or as oneof objects; state is used only to disambiguate a configuration containing
+    /// more than one mode branch, never to guess from property order.
+    /// </summary>
+    public static (CoolingMode? CoolingMode, CoolingPauseMode? PauseMode, double? PauseFanSpeedRatio)
+        ReadCoolingConfiguration(JsonElement? document, JsonElement? coolingState = null)
     {
+        var stateMode = ReadExplicitCoolingMode(coolingState);
+        var statePause = ReadPauseFromCoolingState(coolingState);
         if (document is not { ValueKind: JsonValueKind.Object } root ||
-            !TryGetProperty(root, out var temperature, "temperature") ||
-            !TryGetProperty(temperature, out var modes, "mode") || modes.ValueKind != JsonValueKind.Object)
-            return (null, null, null);
+            !TryGetProperty(root, out var temperature, "temperature"))
+            return (stateMode, statePause.Mode, statePause.Ratio);
 
+        var hasModes = TryGetProperty(temperature, out var modes, "mode");
         JsonElement selectedMode = default;
-        CoolingMode? coolingMode = null;
-        foreach (var property in modes.EnumerateObject())
-        {
-            if (!Enum.TryParse<CoolingMode>(property.Name, ignoreCase: true, out var parsedMode)) continue;
-            coolingMode = parsedMode;
-            selectedMode = property.Value;
-            break;
-        }
+        var coolingMode = hasModes ? ReadSelectedCoolingMode(modes, stateMode, out selectedMode) : null;
+        if (!hasModes || coolingMode is null || selectedMode.ValueKind != JsonValueKind.Object)
+            return (coolingMode ?? stateMode, statePause.Mode, statePause.Ratio);
 
-        if (coolingMode is null || !TryGetProperty(selectedMode, out var pause, "pause_mode") ||
-            !TryGetProperty(pause, out var pauseModes, "mode") || pauseModes.ValueKind != JsonValueKind.Object)
-            return (coolingMode, null, null);
+        if (!TryGetProperty(selectedMode, out var pause, "pause_mode"))
+            return (coolingMode, statePause.Mode, statePause.Ratio);
 
-        foreach (var property in pauseModes.EnumerateObject())
-        {
-            if (!Enum.TryParse<CoolingPauseMode>(property.Name, ignoreCase: true, out var pauseMode)) continue;
-            double? ratio = pauseMode == CoolingPauseMode.Manual &&
-                            TryGetProperty(property.Value, out var speed, "pause_cooldown_fan_speed_ratio") &&
-                            TryReadDouble(speed, out var value) && double.IsFinite(value)
-                ? value
-                : null;
-            return (coolingMode, pauseMode, ratio);
-        }
-
-        return (coolingMode, null, null);
+        var pauseMode = ReadSelectedPauseMode(pause, out var selectedPause);
+        if (pauseMode is null) return (coolingMode, statePause.Mode, statePause.Ratio);
+        var ratioElement = selectedPause.ValueKind == JsonValueKind.Object ? selectedPause : pause;
+        var ratio = pauseMode == CoolingPauseMode.Manual
+            ? ReadPauseFanSpeedRatio(ratioElement) ?? ReadPauseFanSpeedRatio(selectedMode)
+            : null;
+        return (coolingMode, pauseMode, ratio ?? statePause.Ratio);
     }
+
+    private static CoolingMode? ReadSelectedCoolingMode(JsonElement modes, CoolingMode? stateMode, out JsonElement selectedMode)
+    {
+        selectedMode = default;
+        if (TryParseCoolingMode(modes, out var directMode))
+        {
+            selectedMode = modes;
+            return directMode;
+        }
+        if (modes.ValueKind != JsonValueKind.Object) return null;
+
+        if (TryGetProperty(modes, out var explicitMode, "active_mode", "current_mode", "selected_mode", "cooling_mode") &&
+            TryParseCoolingMode(explicitMode, out var parsedExplicit) && TryGetProperty(modes, out selectedMode, ModeKey(parsedExplicit)))
+            return parsedExplicit;
+
+        var variants = modes.EnumerateObject()
+            .Select(property => (property.Value, Mode: ParseCoolingModeToken(property.Name)))
+            .Where(item => item.Mode is not null)
+            .ToArray();
+        var stateVariant = stateMode is null ? default : variants.FirstOrDefault(item => item.Mode == stateMode);
+        if (stateVariant.Mode is not null)
+        {
+            selectedMode = stateVariant.Value;
+            return stateVariant.Mode;
+        }
+        if (variants.Length != 1) return null;
+        selectedMode = variants[0].Value;
+        return variants[0].Mode;
+    }
+
+    private static CoolingPauseMode? ReadSelectedPauseMode(JsonElement pause, out JsonElement selectedPause)
+    {
+        selectedPause = default;
+        if (TryParsePauseMode(pause, out var directPauseMode))
+        {
+            selectedPause = pause;
+            return directPauseMode;
+        }
+        if (pause.ValueKind == JsonValueKind.Object && TryGetProperty(pause, out var mode, "mode"))
+        {
+            if (TryParsePauseMode(mode, out var directMode))
+            {
+                selectedPause = pause;
+                return directMode;
+            }
+            if (mode.ValueKind == JsonValueKind.Object)
+            {
+                var variants = mode.EnumerateObject()
+                    .Select(property => (property.Value, Mode: ParsePauseModeToken(property.Name)))
+                    .Where(item => item.Mode is not null)
+                    .ToArray();
+                if (variants.Length == 1)
+                {
+                    selectedPause = variants[0].Value;
+                    return variants[0].Mode;
+                }
+            }
+        }
+
+        if (pause.ValueKind == JsonValueKind.Object)
+        {
+            var variants = pause.EnumerateObject()
+                .Select(property => (property.Value, Mode: ParsePauseModeToken(property.Name)))
+                .Where(item => item.Mode is not null)
+                .ToArray();
+            if (variants.Length == 1)
+            {
+                selectedPause = variants[0].Value;
+                return variants[0].Mode;
+            }
+        }
+        return null;
+    }
+
+    private static double? ReadPauseFanSpeedRatio(JsonElement source) =>
+        TryGetProperty(source, out var speed, "pause_cooldown_fan_speed_ratio", "pauseCooldownFanSpeedRatio") &&
+        TryReadDouble(speed, out var value) && double.IsFinite(value) && value is >= 0 and <= 1
+            ? value
+            : null;
+
+    private static CoolingMode? ReadExplicitCoolingMode(JsonElement? state)
+    {
+        if (state is not { ValueKind: JsonValueKind.Object } root) return null;
+        if (TryGetProperty(root, out var rootMode, "cooling_mode", "active_cooling_mode", "current_cooling_mode", "selected_cooling_mode", "temperature_mode") &&
+            TryParseCoolingMode(rootMode, out var explicitRootMode)) return explicitRootMode;
+        foreach (var property in root.EnumerateObject())
+        {
+            var normalized = Normalize(property.Name);
+            if (normalized is "coolingmode" or "activecoolingmode" or "currentcoolingmode" or "selectedcoolingmode" or "temperaturemode")
+            {
+                if (TryParseCoolingMode(property.Value, out var mode)) return mode;
+                if (property.Value.ValueKind == JsonValueKind.Object)
+                {
+                    var nested = ReadSelectedCoolingMode(property.Value, null, out _);
+                    if (nested is not null) return nested;
+                }
+            }
+            if (property.Value.ValueKind == JsonValueKind.Object && ReadExplicitCoolingMode(property.Value) is { } descendantMode)
+                return descendantMode;
+        }
+        return null;
+    }
+
+    private static (CoolingPauseMode? Mode, double? Ratio) ReadPauseFromCoolingState(JsonElement? state)
+    {
+        if (state is not { ValueKind: JsonValueKind.Object } root) return (null, null);
+        foreach (var property in root.EnumerateObject())
+        {
+            if (Normalize(property.Name) == "pausemode")
+            {
+                var mode = ReadSelectedPauseMode(property.Value, out var selected);
+                var ratioElement = selected.ValueKind == JsonValueKind.Object ? selected : property.Value;
+                var ratio = mode == CoolingPauseMode.Manual
+                    ? ReadPauseFanSpeedRatio(ratioElement) ?? ReadPauseFanSpeedRatio(root)
+                    : null;
+                if (mode is not null) return (mode, ratio);
+            }
+            if (property.Value.ValueKind == JsonValueKind.Object && ReadPauseFromCoolingState(property.Value) is var nested && nested.Mode is not null)
+                return nested;
+        }
+        return (null, null);
+    }
+
+    private static bool TryParseCoolingMode(JsonElement value, out CoolingMode mode)
+    {
+        var parsed = ParseCoolingModeToken(value.ToString());
+        mode = parsed.GetValueOrDefault();
+        return parsed is not null;
+    }
+
+    private static bool TryParsePauseMode(JsonElement value, out CoolingPauseMode mode)
+    {
+        var parsed = ParsePauseModeToken(value.ToString());
+        mode = parsed.GetValueOrDefault();
+        return parsed is not null;
+    }
+
+    private static CoolingMode? ParseCoolingModeToken(string token) => Normalize(token) switch
+    {
+        "auto" or "automatic" or "coolingmodeauto" or "coolingmodeautomatic" or "temperaturemodeauto" => CoolingMode.Auto,
+        "manual" or "coolingmodemanual" or "temperaturemodemanual" => CoolingMode.Manual,
+        "immersion" or "coolingmodeimmersion" or "temperaturemodeimmersion" => CoolingMode.Immersion,
+        "hydro" or "coolingmodehydro" or "temperaturemodehydro" => CoolingMode.Hydro,
+        _ => null
+    };
+
+    private static CoolingPauseMode? ParsePauseModeToken(string token) => Normalize(token) switch
+    {
+        "auto" or "automatic" or "pausemodeauto" or "pausemodeautomatic" => CoolingPauseMode.Auto,
+        "manual" or "pausemodemanual" => CoolingPauseMode.Manual,
+        _ => null
+    };
+
+    private static string ModeKey(CoolingMode mode) => mode switch
+    {
+        CoolingMode.Auto => "auto",
+        CoolingMode.Manual => "manual",
+        CoolingMode.Immersion => "immersion",
+        CoolingMode.Hydro => "hydro",
+        _ => ""
+    };
 
     /// <summary>Counts hashboards whose reported real hashrate is greater than zero.</summary>
     public static (int Working, int Total)? ReadHashboardCounts(JsonElement? document)

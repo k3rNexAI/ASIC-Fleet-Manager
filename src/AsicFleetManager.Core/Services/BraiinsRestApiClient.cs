@@ -51,7 +51,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             target = BraiinsTelemetryParser.ReadConfiguredTarget(configuration?.RootElement, performanceMode?.RootElement);
         }
         var fans = BraiinsTelemetryParser.ReadFanCounts(coolingState?.RootElement);
-        var cooling = BraiinsTelemetryParser.ReadCoolingConfiguration(configuration?.RootElement);
+        var cooling = BraiinsTelemetryParser.ReadCoolingConfiguration(configuration?.RootElement, coolingState?.RootElement);
         var hashboards = BraiinsTelemetryParser.ReadHashboardCounts(hashboardState?.RootElement);
 
         return new MinerSnapshot
@@ -215,13 +215,19 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             return new(host, false, "Не отмечен ни один параметр Cooling для применения.");
 
         var token = await LoginAsync(address, credentials, cancellationToken);
-        using var before = await GetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
-        if (!ReadCoolingMode(before.RootElement, out var currentModeKey) || ParseCoolingMode(currentModeKey) is not { } currentMode)
-            return new(host, false, "Cooling не отправлен: текущий режим не удалось прочитать из конфигурации ASIC.");
+        CoolingMode? currentMode = null;
+        if (!settings.ApplyMode)
+        {
+            using var before = await TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
+            using var state = await TryGetJsonWithTimeoutAsync(address, "/api/v1/cooling/state", token, TimeSpan.FromSeconds(1), cancellationToken);
+            currentMode = BraiinsTelemetryParser.ReadCoolingConfiguration(before?.RootElement, state?.RootElement).CoolingMode;
+            if (currentMode is null)
+                return new(host, false, "Cooling не отправлен: текущий режим неизвестен. Отметьте применение режима, чтобы задать его явно.");
+        }
         if (!settings.ApplyMode && settings.Mode != currentMode && HasCoolingFieldChanges(settings))
             return new(host, false, $"Режим не отмечен для изменения, но на ASIC активен {currentMode}. Выберите этот режим, чтобы применить его параметры, либо включите галочку режима.");
 
-        var effectiveMode = settings.ApplyMode ? settings.Mode : currentMode;
+        var effectiveMode = settings.ApplyMode ? settings.Mode : currentMode!.Value;
         settings = settings with { Mode = effectiveMode };
         if ((settings.ApplyMinimumFanSpeed || settings.ApplyMaximumFanSpeed) && effectiveMode != CoolingMode.Auto)
             return new(host, false, "Min/max fan speed доступны только в режиме Auto.");
@@ -268,8 +274,9 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         var request = BraiinsApiPayloadBuilder.BuildCooling(settings);
         using var response = await SendJsonAsync(address, "/api/v1/cooling/mode", HttpMethod.Put, request, token, cancellationToken);
         using var after = await TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
-        var actual = ReadCoolingMode(after?.RootElement, out var actualMode);
-        var verified = actual && actualMode == modeKey &&
+        using var afterState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/cooling/state", token, TimeSpan.FromSeconds(1), cancellationToken);
+        var actualMode = BraiinsTelemetryParser.ReadCoolingConfiguration(after?.RootElement, afterState?.RootElement).CoolingMode;
+        var verified = after is not null && actualMode == settings.Mode &&
                        VerifyTemperature(after!.RootElement, modeKey, "target_temperature", settings.ApplyTargetTemperature, settings.TargetTemperature) &&
                        VerifyTemperature(after.RootElement, modeKey, "hot_temperature", settings.ApplyHotTemperature, settings.HotTemperature) &&
                        VerifyTemperature(after.RootElement, modeKey, "dangerous_temperature", settings.ApplyDangerousTemperature, settings.DangerousTemperature);
@@ -316,25 +323,6 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
 
     private static bool VerifyTemperature(JsonElement configuration, string mode, string field, bool apply, double expected) =>
         !apply || ReadTemperature(configuration, mode, field) is { } actual && Math.Abs(actual - expected) < 0.1;
-
-    private static bool ReadCoolingMode(JsonElement? configuration, out string mode)
-    {
-        mode = "";
-        return configuration is { ValueKind: JsonValueKind.Object } root &&
-               TryGetProperty(root, out var temperature, "temperature") &&
-               TryGetProperty(temperature, out var coolingMode, "mode") &&
-               TryGetProperty(coolingMode, out _, "auto", "manual", "immersion", "hydro") is var found && found &&
-               (mode = coolingMode.EnumerateObject().First().Name) is not null;
-    }
-
-    private static CoolingMode? ParseCoolingMode(string value) => value.ToLowerInvariant() switch
-    {
-        "auto" => CoolingMode.Auto,
-        "manual" => CoolingMode.Manual,
-        "immersion" => CoolingMode.Immersion,
-        "hydro" => CoolingMode.Hydro,
-        _ => null
-    };
 
     private static double? ReadTemperature(JsonElement configuration, string mode, string field) =>
         TryGetProperty(configuration, out var temperature, "temperature") &&
