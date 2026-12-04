@@ -3,17 +3,11 @@ using System.Net;
 namespace AsicFleetManager.Core.Domain;
 
 /// <summary>Версия режима тюнера, документированная Public REST API.</summary>
-public enum TunerType
-{
-    Unknown = 0,
-    Normal = 1,
-    Continuous = 2
-}
+public enum TunerType { Unknown = 0, Normal = 1, Continuous = 2 }
 
 public enum TargetMode { Power = 1, Hashrate = 2 }
 public enum CoolingMode { Auto, Manual, Immersion, Hydro }
 public enum CoolingPauseMode { Auto, Manual }
-public enum FanPauseRuntime { Limited = 1, Indefinite = 2 }
 
 /// <summary>Цель, записываемая в Configuration → Performance.</summary>
 public sealed record TargetSettings(TargetMode Mode, double Value);
@@ -40,8 +34,20 @@ public sealed record CoolingSettings(
     int MinimumFanSpeedPercent,
     int MaximumFanSpeedPercent,
     CoolingPauseMode PauseMode,
-    int PauseFanSpeedPercent,
-    FanPauseRuntime PauseRuntime);
+    int PauseFanSpeedPercent)
+{
+    public bool ApplyMode { get; init; } = true;
+    public bool ApplyTargetTemperature { get; init; } = true;
+    public bool ApplyHotTemperature { get; init; } = true;
+    public bool ApplyDangerousTemperature { get; init; } = true;
+    public bool ApplyManualFanSpeed { get; init; } = true;
+    public bool ApplyMinimumFanSpeed { get; init; } = true;
+    public bool ApplyMaximumFanSpeed { get; init; } = true;
+    public bool ApplyMinimumRequiredFans { get; init; }
+    public bool ApplyPauseMode { get; init; } = true;
+    public bool ApplyPauseFanSpeed { get; init; }
+    public int MinimumRequiredFans { get; init; } = 2;
+}
 
 /// <summary>Секреты передаются только сервисному слою и никогда не форматируются в журнал.</summary>
 public sealed record MinerCredentials(string Username, string Password);

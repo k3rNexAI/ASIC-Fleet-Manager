@@ -127,13 +127,29 @@ var hashrateDpsPayload = BraiinsApiPayloadBuilder.BuildDps(new(true, TargetMode.
 Assert(hashrateDpsPayload.ToJsonString() == "{\"enable\":true,\"enable_shutdown\":false,\"shutdown_duration\":{\"hours\":6},\"mode\":2,\"on_start_target_percent\":85,\"target\":{\"target\":{\"hashratetarget\":{\"hashrate_step\":{\"terahash_per_second\":2.5},\"min_hashrate_target\":{\"terahash_per_second\":120}}}}}",
     "Hashrate DPS must use TH/s units and the documented hash-rate oneof branch.");
 var coolingPayload = BraiinsApiPayloadBuilder.BuildCooling(new(CoolingMode.Auto, 89, 100, 110, true, 70, 20, 100,
-    CoolingPauseMode.Manual, 50, FanPauseRuntime.Limited));
-Assert(coolingPayload.ToJsonString() == "{\"auto\":{\"target_temperature\":{\"degree_c\":89},\"hot_temperature\":{\"degree_c\":100},\"dangerous_temperature\":{\"degree_c\":110},\"min_fan_speed\":20,\"max_fan_speed\":100,\"pause_mode\":{\"mode\":{\"manual\":{\"pause_cooldown_fan_speed_ratio\":0.5,\"fan_pause_runtime\":1}}}}}",
-    "Cooling must use the documented mode oneof, temperature units and numeric pause runtime enum.");
+    CoolingPauseMode.Manual, 50) { ApplyPauseFanSpeed = true, ApplyMinimumRequiredFans = true, MinimumRequiredFans = 3 });
+Assert(coolingPayload.ToJsonString() == "{\"auto\":{\"target_temperature\":{\"degree_c\":89},\"hot_temperature\":{\"degree_c\":100},\"dangerous_temperature\":{\"degree_c\":110},\"minimum_required_fans\":3,\"min_fan_speed\":20,\"max_fan_speed\":100,\"pause_mode\":{\"mode\":{\"manual\":{\"pause_cooldown_fan_speed_ratio\":0.5}}}}}",
+    "Cooling Auto must serialize minimum_required_fans and manual pause speed without an exposed duration setting.");
 var manualCoolingPayload = BraiinsApiPayloadBuilder.BuildCooling(new(CoolingMode.Manual, 89, 100, 110, false, 70, 20, 100,
-    CoolingPauseMode.Auto, 50, FanPauseRuntime.Indefinite));
+    CoolingPauseMode.Auto, 50));
 Assert(manualCoolingPayload.ToJsonString() == "{\"manual\":{\"target_temperature\":{\"degree_c\":89},\"hot_temperature\":{\"degree_c\":100},\"dangerous_temperature\":{\"degree_c\":110},\"fan_speed_ratio\":0.7,\"pause_mode\":{\"mode\":{\"auto\":{}}}}}",
     "Manual cooling must use a fan speed ratio and must not include Auto-only min/max fan fields.");
+var selectiveCoolingPayload = BraiinsApiPayloadBuilder.BuildCooling(new(CoolingMode.Auto, 89, 101, 110, true, 70, 20, 100,
+    CoolingPauseMode.Auto, 50)
+{
+    ApplyMode = false,
+    ApplyTargetTemperature = false,
+    ApplyHotTemperature = true,
+    ApplyDangerousTemperature = false,
+    ApplyMinimumFanSpeed = false,
+    ApplyMaximumFanSpeed = false,
+    ApplyMinimumRequiredFans = true,
+    MinimumRequiredFans = 4,
+    ApplyPauseMode = false,
+    ApplyPauseFanSpeed = false
+});
+Assert(selectiveCoolingPayload.ToJsonString() == "{\"auto\":{\"hot_temperature\":{\"degree_c\":101},\"minimum_required_fans\":4}}",
+    "Cooling builder must omit unchecked fields and include only explicitly selected temperature/minimum-fan settings.");
 const string coolingJson = """{"fans":[{"position":1,"rpm":3000},{"position":2,"rpm":0},{"position":3,"rpm":4500}]}""";
 using var coolingDocument = JsonDocument.Parse(coolingJson);
 var fanCounts = BraiinsTelemetryParser.ReadFanCounts(coolingDocument.RootElement);
@@ -338,7 +354,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.8</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.9</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -359,6 +375,12 @@ Assert(mainWindowXaml.Contains("ApplyTargetCommand", StringComparison.Ordinal) &
        mainWindowXaml.Contains("HasNormalSelectedDevices", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("пока не реализовано", StringComparison.Ordinal),
     "Target/DPS/Cooling UI должен быть подключён к командам, а DPS — показан только для выбранных Normal tuner устройств.");
+Assert(mainWindowXaml.Contains("HorizontalContentAlignment\" Value=\"Left", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("ApplyTargetTemperature", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("ApplyMinimumRequiredFans", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("FanPauseRuntimeChoices", StringComparison.Ordinal) &&
+       !mainWindowXaml.Contains("Text=\"Длительность\"", StringComparison.Ordinal),
+    "Содержимое вкладок должно быть прижато влево; Cooling должен иметь field toggles/minimum fans и не показывать длительность паузы.");
 Assert(apiClientSource.Contains("BraiinsApiPayloadBuilder.BuildTarget(settings)", StringComparison.Ordinal) &&
        apiClientSource.Contains("BraiinsApiPayloadBuilder.BuildDps(settings)", StringComparison.Ordinal) &&
        apiClientSource.Contains("BraiinsApiPayloadBuilder.BuildCooling(settings)", StringComparison.Ordinal) &&
@@ -445,7 +467,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.8 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.9 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

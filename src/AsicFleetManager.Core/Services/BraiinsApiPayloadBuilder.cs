@@ -51,23 +51,25 @@ public static class BraiinsApiPayloadBuilder
             CoolingMode.Hydro => "hydro",
             _ => throw new ArgumentOutOfRangeException(nameof(settings))
         };
-        var mode = new JsonObject
-        {
-            ["target_temperature"] = Temperature(settings.TargetTemperature),
-            ["hot_temperature"] = Temperature(settings.HotTemperature),
-            ["dangerous_temperature"] = Temperature(settings.DangerousTemperature)
-        };
+        var mode = new JsonObject();
+        if (settings.ApplyTargetTemperature) mode["target_temperature"] = Temperature(settings.TargetTemperature);
+        if (settings.ApplyHotTemperature) mode["hot_temperature"] = Temperature(settings.HotTemperature);
+        if (settings.ApplyDangerousTemperature) mode["dangerous_temperature"] = Temperature(settings.DangerousTemperature);
+
+        if ((settings.Mode is CoolingMode.Auto or CoolingMode.Manual) && settings.ApplyMinimumRequiredFans)
+            mode["minimum_required_fans"] = JsonValue.Create(settings.MinimumRequiredFans);
+
         if (settings.Mode == CoolingMode.Auto)
         {
-            mode["min_fan_speed"] = JsonValue.Create(settings.MinimumFanSpeedPercent);
-            mode["max_fan_speed"] = JsonValue.Create(settings.MaximumFanSpeedPercent);
-            mode["pause_mode"] = BuildPauseMode(settings);
+            if (settings.ApplyMinimumFanSpeed) mode["min_fan_speed"] = JsonValue.Create(settings.MinimumFanSpeedPercent);
+            if (settings.ApplyMaximumFanSpeed) mode["max_fan_speed"] = JsonValue.Create(settings.MaximumFanSpeedPercent);
         }
         else if (settings.Mode == CoolingMode.Manual)
         {
-            mode["fan_speed_ratio"] = JsonValue.Create(settings.ManualFanSpeedPercent / 100d);
-            mode["pause_mode"] = BuildPauseMode(settings);
+            if (settings.ApplyManualFanSpeed) mode["fan_speed_ratio"] = JsonValue.Create(settings.ManualFanSpeedPercent / 100d);
         }
+        if (settings.ApplyPauseMode || settings.ApplyPauseFanSpeed)
+            mode["pause_mode"] = BuildPauseMode(settings);
         return new JsonObject { [key] = mode };
     }
 
@@ -75,13 +77,12 @@ public static class BraiinsApiPayloadBuilder
 
     private static JsonObject BuildPauseMode(CoolingSettings settings)
     {
+        var manual = new JsonObject();
+        if (settings.ApplyPauseFanSpeed)
+            manual["pause_cooldown_fan_speed_ratio"] = JsonValue.Create(settings.PauseFanSpeedPercent / 100d);
         var pause = settings.PauseMode == CoolingPauseMode.Auto
             ? new JsonObject { ["auto"] = new JsonObject() }
-            : new JsonObject { ["manual"] = new JsonObject
-            {
-                ["pause_cooldown_fan_speed_ratio"] = JsonValue.Create(settings.PauseFanSpeedPercent / 100d),
-                ["fan_pause_runtime"] = JsonValue.Create((int)settings.PauseRuntime)
-            } };
+            : new JsonObject { ["manual"] = manual };
         return new JsonObject { ["mode"] = pause };
     }
 }

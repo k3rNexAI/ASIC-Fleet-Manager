@@ -206,23 +206,50 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
     {
         var host = address.ToString();
         if (!ValidCoolingSettings(settings))
-            return new(host, false, "Проверьте Cooling: температуры должны идти по возрастанию (0–200 °C), fan speed — 0–100%, min ниже max.");
+            return new(host, false, "Проверьте отмеченные параметры Cooling: значения должны быть в допустимых пределах, а скорость на паузе задаётся вместе с Manual pause mode.");
+        if (!HasCoolingChanges(settings))
+            return new(host, false, "Не отмечен ни один параметр Cooling для применения.");
 
         var token = await LoginAsync(address, credentials, cancellationToken);
+        using var before = await GetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
+        if (!ReadCoolingMode(before.RootElement, out var currentModeKey) || ParseCoolingMode(currentModeKey) is not { } currentMode)
+            return new(host, false, "Cooling не отправлен: текущий режим не удалось прочитать из конфигурации ASIC.");
+        if (!settings.ApplyMode && settings.Mode != currentMode && HasCoolingFieldChanges(settings))
+            return new(host, false, $"Режим не отмечен для изменения, но на ASIC активен {currentMode}. Выберите этот режим, чтобы применить его параметры, либо включите галочку режима.");
+
+        var effectiveMode = settings.ApplyMode ? settings.Mode : currentMode;
+        settings = settings with { Mode = effectiveMode };
+        if ((settings.ApplyMinimumFanSpeed || settings.ApplyMaximumFanSpeed) && effectiveMode != CoolingMode.Auto)
+            return new(host, false, "Min/max fan speed доступны только в режиме Auto.");
+        if (settings.ApplyManualFanSpeed && effectiveMode != CoolingMode.Manual)
+            return new(host, false, "Фиксированная скорость вентилятора доступна только в режиме Manual.");
+        if ((settings.ApplyMinimumRequiredFans || settings.ApplyPauseMode || settings.ApplyPauseFanSpeed) && effectiveMode is not (CoolingMode.Auto or CoolingMode.Manual))
+            return new(host, false, "Minimum fans и настройки паузы доступны только в режимах Auto и Manual.");
+
         using var constraints = await TryGetJsonAsync(address, "/api/v1/configuration/constraints", token, cancellationToken);
-        foreach (var (field, value) in new[]
-                 { ("target_temperature", settings.TargetTemperature), ("hot_temperature", settings.HotTemperature), ("dangerous_temperature", settings.DangerousTemperature) })
+        var temperatures = new[]
+        {
+            ("target_temperature", settings.TargetTemperature, settings.ApplyTargetTemperature),
+            ("hot_temperature", settings.HotTemperature, settings.ApplyHotTemperature),
+            ("dangerous_temperature", settings.DangerousTemperature, settings.ApplyDangerousTemperature)
+        };
+        foreach (var (field, value, apply) in temperatures.Where(x => x.Item3))
             if (!IsWithinConstraints(constraints?.RootElement, ["cooling_constraints", field], "degree_c", value))
                 return new(host, false, $"Cooling не отправлен: constraint для температуры {field} отсутствует либо {value:0.#} °C за пределами устройства.");
 
-        if (settings.Mode == CoolingMode.Auto &&
-            (!IsWithinScalarConstraints(constraints?.RootElement, ["cooling_constraints", "min_fan_speed"], settings.MinimumFanSpeedPercent) ||
-             !IsWithinScalarConstraints(constraints?.RootElement, ["cooling_constraints", "max_fan_speed"], settings.MaximumFanSpeedPercent)))
-            return new(host, false, "Cooling не отправлен: constraints min/max fan speed отсутствуют либо проценты выходят за диапазон устройства.");
-        if (settings.Mode == CoolingMode.Manual &&
+        if (settings.Mode == CoolingMode.Auto && settings.ApplyMinimumFanSpeed &&
+            !IsWithinScalarConstraints(constraints?.RootElement, ["cooling_constraints", "min_fan_speed"], settings.MinimumFanSpeedPercent))
+            return new(host, false, "Cooling не отправлен: constraint min fan speed отсутствует либо процент выходит за диапазон устройства.");
+        if (settings.Mode == CoolingMode.Auto && settings.ApplyMaximumFanSpeed &&
+            !IsWithinScalarConstraints(constraints?.RootElement, ["cooling_constraints", "max_fan_speed"], settings.MaximumFanSpeedPercent))
+            return new(host, false, "Cooling не отправлен: constraint max fan speed отсутствует либо процент выходит за диапазон устройства.");
+        if (settings.ApplyMinimumRequiredFans &&
+            !IsWithinScalarConstraints(constraints?.RootElement, ["cooling_constraints", "minimum_required_fans"], settings.MinimumRequiredFans))
+            return new(host, false, "Cooling не отправлен: constraint minimum_required_fans отсутствует либо значение вне диапазона устройства.");
+        if (settings.Mode == CoolingMode.Manual && settings.ApplyManualFanSpeed &&
             !IsWithinScalarConstraints(constraints?.RootElement, ["cooling_constraints", "fan_speed_ratio"], settings.ManualFanSpeedPercent / 100d))
             return new(host, false, "Cooling не отправлен: constraint ручной скорости вентилятора отсутствует либо значение вне диапазона устройства.");
-        if (settings.Mode is CoolingMode.Auto or CoolingMode.Manual && settings.PauseMode == CoolingPauseMode.Manual &&
+        if (settings.ApplyPauseFanSpeed &&
             !IsWithinScalarConstraints(constraints?.RootElement, ["cooling_constraints", "pause_cooldown_fan_speed_ratio"], settings.PauseFanSpeedPercent / 100d))
             return new(host, false, "Cooling не отправлен: constraint скорости вентиляторов при паузе отсутствует либо значение вне диапазона устройства.");
 
@@ -239,30 +266,52 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         using var after = await TryGetJsonAsync(address, "/api/v1/configuration/miner", token, cancellationToken);
         var actual = ReadCoolingMode(after?.RootElement, out var actualMode);
         var verified = actual && actualMode == modeKey &&
-                       ReadTemperature(after!.RootElement, modeKey, "target_temperature") is { } target && Math.Abs(target - settings.TargetTemperature) < 0.1 &&
-                       ReadTemperature(after.RootElement, modeKey, "hot_temperature") is { } hot && Math.Abs(hot - settings.HotTemperature) < 0.1 &&
-                       ReadTemperature(after.RootElement, modeKey, "dangerous_temperature") is { } dangerous && Math.Abs(dangerous - settings.DangerousTemperature) < 0.1;
-        if (verified && settings.Mode == CoolingMode.Auto)
-            verified = ReadNumber(after!.RootElement, "temperature", "mode", "auto", "min_fan_speed") == settings.MinimumFanSpeedPercent &&
-                       ReadNumber(after.RootElement, "temperature", "mode", "auto", "max_fan_speed") == settings.MaximumFanSpeedPercent;
-        if (verified && settings.Mode == CoolingMode.Manual)
+                       VerifyTemperature(after!.RootElement, modeKey, "target_temperature", settings.ApplyTargetTemperature, settings.TargetTemperature) &&
+                       VerifyTemperature(after.RootElement, modeKey, "hot_temperature", settings.ApplyHotTemperature, settings.HotTemperature) &&
+                       VerifyTemperature(after.RootElement, modeKey, "dangerous_temperature", settings.ApplyDangerousTemperature, settings.DangerousTemperature);
+        if (verified && settings.Mode == CoolingMode.Auto && settings.ApplyMinimumFanSpeed)
+            verified = ReadNumber(after!.RootElement, "temperature", "mode", "auto", "min_fan_speed") == settings.MinimumFanSpeedPercent;
+        if (verified && settings.Mode == CoolingMode.Auto && settings.ApplyMaximumFanSpeed)
+            verified = ReadNumber(after!.RootElement, "temperature", "mode", "auto", "max_fan_speed") == settings.MaximumFanSpeedPercent;
+        if (verified && settings.ApplyMinimumRequiredFans)
+            verified = ReadNumber(after!.RootElement, "temperature", "mode", modeKey, "minimum_required_fans") == settings.MinimumRequiredFans;
+        if (verified && settings.Mode == CoolingMode.Manual && settings.ApplyManualFanSpeed)
             verified = ReadNumber(after!.RootElement, "temperature", "mode", "manual", "fan_speed_ratio") is { } ratio &&
                        Math.Abs(ratio - settings.ManualFanSpeedPercent / 100d) < 0.0001;
-        if (verified && modeKey is "auto" or "manual")
+        if (verified && (settings.ApplyPauseMode || settings.ApplyPauseFanSpeed))
             verified = VerifyPauseMode(after!.RootElement, modeKey, settings);
-        return new(host, verified, verified ? "Cooling записан и подтверждён повторным чтением." : "Ответ API получен, но read-back Cooling не совпал с заданными параметрами.", verified);
+        var note = verified ? "Cooling записан и выбранные параметры подтверждены повторным чтением." : "Ответ API получен, но read-back не подтвердил все выбранные параметры.";
+        return new(host, verified, note, verified);
     }
 
     private static bool ValidCoolingSettings(CoolingSettings settings) =>
         (settings.Mode is CoolingMode.Auto or CoolingMode.Manual or CoolingMode.Immersion or CoolingMode.Hydro) &&
-        (settings.PauseMode is CoolingPauseMode.Auto or CoolingPauseMode.Manual) &&
-        (settings.PauseRuntime is FanPauseRuntime.Limited or FanPauseRuntime.Indefinite) &&
-        double.IsFinite(settings.TargetTemperature) && double.IsFinite(settings.HotTemperature) && double.IsFinite(settings.DangerousTemperature) &&
-        settings.TargetTemperature is >= 0 and <= 200 && settings.HotTemperature is >= 0 and <= 200 && settings.DangerousTemperature is >= 0 and <= 200 &&
-        settings.TargetTemperature <= settings.HotTemperature && settings.HotTemperature <= settings.DangerousTemperature &&
-        settings.ManualFanSpeedPercent is >= 0 and <= 100 && settings.MinimumFanSpeedPercent is >= 0 and <= 100 &&
-        settings.MaximumFanSpeedPercent is >= 0 and <= 100 && settings.MinimumFanSpeedPercent < settings.MaximumFanSpeedPercent &&
-        settings.PauseFanSpeedPercent is >= 0 and <= 100;
+        (!settings.ApplyPauseMode || settings.PauseMode is CoolingPauseMode.Auto or CoolingPauseMode.Manual) &&
+        (!settings.ApplyTargetTemperature || ValidTemperature(settings.TargetTemperature)) &&
+        (!settings.ApplyHotTemperature || ValidTemperature(settings.HotTemperature)) &&
+        (!settings.ApplyDangerousTemperature || ValidTemperature(settings.DangerousTemperature)) &&
+        (!settings.ApplyTargetTemperature || !settings.ApplyHotTemperature || settings.TargetTemperature <= settings.HotTemperature) &&
+        (!settings.ApplyHotTemperature || !settings.ApplyDangerousTemperature || settings.HotTemperature <= settings.DangerousTemperature) &&
+        (!settings.ApplyTargetTemperature || !settings.ApplyDangerousTemperature || settings.TargetTemperature <= settings.DangerousTemperature) &&
+        (!settings.ApplyManualFanSpeed || settings.ManualFanSpeedPercent is >= 0 and <= 100) &&
+        (!settings.ApplyMinimumFanSpeed || settings.MinimumFanSpeedPercent is >= 0 and <= 100) &&
+        (!settings.ApplyMaximumFanSpeed || settings.MaximumFanSpeedPercent is >= 0 and <= 100) &&
+        (!settings.ApplyMinimumFanSpeed || !settings.ApplyMaximumFanSpeed || settings.MinimumFanSpeedPercent < settings.MaximumFanSpeedPercent) &&
+        (!settings.ApplyMinimumRequiredFans || settings.MinimumRequiredFans is >= 0 and <= 64) &&
+        (!settings.ApplyPauseFanSpeed || settings.PauseFanSpeedPercent is >= 0 and <= 100) &&
+        (!settings.ApplyPauseFanSpeed || settings.ApplyPauseMode && settings.PauseMode == CoolingPauseMode.Manual);
+
+    private static bool HasCoolingChanges(CoolingSettings settings) => settings.ApplyMode || HasCoolingFieldChanges(settings);
+
+    private static bool HasCoolingFieldChanges(CoolingSettings settings) =>
+        settings.ApplyTargetTemperature || settings.ApplyHotTemperature || settings.ApplyDangerousTemperature ||
+        settings.ApplyManualFanSpeed || settings.ApplyMinimumFanSpeed || settings.ApplyMaximumFanSpeed ||
+        settings.ApplyMinimumRequiredFans || settings.ApplyPauseMode || settings.ApplyPauseFanSpeed;
+
+    private static bool ValidTemperature(double value) => double.IsFinite(value) && value is >= 0 and <= 200;
+
+    private static bool VerifyTemperature(JsonElement configuration, string mode, string field, bool apply, double expected) =>
+        !apply || ReadTemperature(configuration, mode, field) is { } actual && Math.Abs(actual - expected) < 0.1;
 
     private static bool ReadCoolingMode(JsonElement? configuration, out string mode)
     {
@@ -273,6 +322,15 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
                TryGetProperty(coolingMode, out _, "auto", "manual", "immersion", "hydro") is var found && found &&
                (mode = coolingMode.EnumerateObject().First().Name) is not null;
     }
+
+    private static CoolingMode? ParseCoolingMode(string value) => value.ToLowerInvariant() switch
+    {
+        "auto" => CoolingMode.Auto,
+        "manual" => CoolingMode.Manual,
+        "immersion" => CoolingMode.Immersion,
+        "hydro" => CoolingMode.Hydro,
+        _ => null
+    };
 
     private static double? ReadTemperature(JsonElement configuration, string mode, string field) =>
         TryGetProperty(configuration, out var temperature, "temperature") &&
@@ -290,10 +348,9 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         var key = expected.PauseMode == CoolingPauseMode.Auto ? "auto" : "manual";
         if (!TryGetProperty(pauseVariants, out var pauseSettings, key)) return false;
         if (key == "auto") return true;
+        if (!expected.ApplyPauseFanSpeed) return true;
         var ratio = ReadNumber(pauseSettings, "pause_cooldown_fan_speed_ratio");
-        var runtime = ReadNumber(pauseSettings, "fan_pause_runtime");
-        return ratio is { } speed && Math.Abs(speed - expected.PauseFanSpeedPercent / 100d) < 0.0001 &&
-               runtime == (int)expected.PauseRuntime;
+        return ratio is { } speed && Math.Abs(speed - expected.PauseFanSpeedPercent / 100d) < 0.0001;
     }
 
     private static bool IsWithinConstraints(JsonElement? constraints, string[] path, string unit, double value)

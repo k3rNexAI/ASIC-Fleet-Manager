@@ -179,7 +179,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _maximumFanSpeedPercent = 100;
     private CoolingPauseMode _pauseModeSelection = CoolingPauseMode.Auto;
     private int _pauseFanSpeedPercent = 50;
-    private FanPauseRuntime _pauseRuntimeSelection = FanPauseRuntime.Limited;
+    private int _minimumRequiredFans = 2;
+    private bool _applyCoolingMode = true;
+    private bool _applyTargetTemperature = true;
+    private bool _applyHotTemperature = true;
+    private bool _applyDangerousTemperature = true;
+    private bool _applyManualFanSpeed = true;
+    private bool _applyMinimumFanSpeed = true;
+    private bool _applyMaximumFanSpeed = true;
+    private bool _applyMinimumRequiredFans;
+    private bool _applyPauseMode = true;
+    private bool _applyPauseFanSpeed;
     private ScanRangeEntry? _selectedRange;
     private ScanRangeListRow? _selectedRangeRow;
     private TunerType _selectedTuner = TunerType.Continuous;
@@ -206,7 +216,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public IReadOnlyList<TargetMode> TargetModeChoices { get; } = [TargetMode.Power, TargetMode.Hashrate];
     public IReadOnlyList<CoolingMode> CoolingModeChoices { get; } = [CoolingMode.Auto, CoolingMode.Manual, CoolingMode.Immersion, CoolingMode.Hydro];
     public IReadOnlyList<CoolingPauseMode> CoolingPauseModeChoices { get; } = [CoolingPauseMode.Auto, CoolingPauseMode.Manual];
-    public IReadOnlyList<FanPauseRuntime> FanPauseRuntimeChoices { get; } = [FanPauseRuntime.Limited, FanPauseRuntime.Indefinite];
     public IReadOnlyList<int> DpsModeChoices { get; } = [1, 2];
     public const int MaximumScanConcurrency = 512;
     public IReadOnlyList<int> ProbeTimeoutChoices { get; } = [3, 5, 7, 10, 15];
@@ -250,7 +259,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int MaximumFanSpeedPercent { get => _maximumFanSpeedPercent; set => Set(ref _maximumFanSpeedPercent, Math.Clamp(value, 0, 100)); }
     public CoolingPauseMode PauseModeSelection { get => _pauseModeSelection; set => Set(ref _pauseModeSelection, value); }
     public int PauseFanSpeedPercent { get => _pauseFanSpeedPercent; set => Set(ref _pauseFanSpeedPercent, Math.Clamp(value, 0, 100)); }
-    public FanPauseRuntime PauseRuntimeSelection { get => _pauseRuntimeSelection; set => Set(ref _pauseRuntimeSelection, value); }
+    public int MinimumRequiredFans { get => _minimumRequiredFans; set => Set(ref _minimumRequiredFans, Math.Clamp(value, 0, 64)); }
+    public bool ApplyCoolingMode { get => _applyCoolingMode; set => Set(ref _applyCoolingMode, value); }
+    public bool ApplyTargetTemperature { get => _applyTargetTemperature; set => Set(ref _applyTargetTemperature, value); }
+    public bool ApplyHotTemperature { get => _applyHotTemperature; set => Set(ref _applyHotTemperature, value); }
+    public bool ApplyDangerousTemperature { get => _applyDangerousTemperature; set => Set(ref _applyDangerousTemperature, value); }
+    public bool ApplyManualFanSpeed { get => _applyManualFanSpeed; set => Set(ref _applyManualFanSpeed, value); }
+    public bool ApplyMinimumFanSpeed { get => _applyMinimumFanSpeed; set => Set(ref _applyMinimumFanSpeed, value); }
+    public bool ApplyMaximumFanSpeed { get => _applyMaximumFanSpeed; set => Set(ref _applyMaximumFanSpeed, value); }
+    public bool ApplyMinimumRequiredFans { get => _applyMinimumRequiredFans; set => Set(ref _applyMinimumRequiredFans, value); }
+    public bool ApplyPauseMode { get => _applyPauseMode; set => Set(ref _applyPauseMode, value); }
+    public bool ApplyPauseFanSpeed { get => _applyPauseFanSpeed; set => Set(ref _applyPauseFanSpeed, value); }
     public ScanRangeEntry? SelectedRange
     {
         get => _selectedRange;
@@ -1000,23 +1019,63 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         var targets = SelectedDevices();
         if (targets.Count == 0) { Status = "Выберите онлайн-устройства в таблице для применения Cooling."; return; }
-        if (!TryReadPositiveOrZero(TargetTemperatureText, out var targetTemperature) ||
-            !TryReadPositiveOrZero(HotTemperatureText, out var hotTemperature) ||
-            !TryReadPositiveOrZero(DangerousTemperatureText, out var dangerousTemperature) ||
-            targetTemperature > hotTemperature || hotTemperature > dangerousTemperature ||
-            (CoolingModeSelection == CoolingMode.Auto && MinimumFanSpeedPercent >= MaximumFanSpeedPercent))
-        { Status = "Проверьте Cooling: температуры должны идти по возрастанию (0–200 °C), минимум вентилятора — быть ниже максимума."; return; }
-        if (CoolingModeSelection is CoolingMode.Immersion or CoolingMode.Hydro && PauseModeSelection != CoolingPauseMode.Auto)
-        { Status = "Ручной fan-pause режим не поддерживается API для Immersion/Hydro; используйте Auto cooling или режим паузы Auto."; return; }
+        var supportsAutoControls = CoolingModeSelection == CoolingMode.Auto;
+        var supportsManualControls = CoolingModeSelection == CoolingMode.Manual;
+        var supportsFanMinimum = supportsAutoControls || supportsManualControls;
+        var appliesAnything = ApplyCoolingMode || ApplyTargetTemperature || ApplyHotTemperature || ApplyDangerousTemperature ||
+                              (supportsManualControls && ApplyManualFanSpeed) ||
+                              (supportsAutoControls && (ApplyMinimumFanSpeed || ApplyMaximumFanSpeed)) ||
+                              (supportsFanMinimum && ApplyMinimumRequiredFans) ||
+                              (supportsFanMinimum && (ApplyPauseMode || ApplyPauseFanSpeed));
+        if (!appliesAnything) { Status = "Отметьте хотя бы один параметр Cooling для применения."; return; }
 
-        var preview = BuildLimitedPreview($"ПРЕДПРОСМОТР · Cooling: {CoolingModeSelection}", targets.Count,
-            targets.Select(row => $"{row.Ip} — {row.Model}; цель {targetTemperature:0.#} °C, высокая {hotTemperature:0.#} °C, опасная {dangerousTemperature:0.#} °C"), 8) +
-            "\n\nПоддерживаемые поля и диапазоны проверятся по constraints каждого ASIC. Режим Cooling может сбросить нерелевантные параметры. Продолжить?";
+        if (!TryReadOptionalCoolingTemperature(ApplyTargetTemperature, TargetTemperatureText, out var targetTemperature) ||
+            !TryReadOptionalCoolingTemperature(ApplyHotTemperature, HotTemperatureText, out var hotTemperature) ||
+            !TryReadOptionalCoolingTemperature(ApplyDangerousTemperature, DangerousTemperatureText, out var dangerousTemperature))
+        { Status = "У включённых температурных параметров должны быть числовые значения от 0 до 200 °C."; return; }
+        if ((ApplyTargetTemperature && ApplyHotTemperature && targetTemperature > hotTemperature) ||
+            (ApplyHotTemperature && ApplyDangerousTemperature && hotTemperature > dangerousTemperature) ||
+            (ApplyTargetTemperature && ApplyDangerousTemperature && targetTemperature > dangerousTemperature))
+        { Status = "Отмеченные температуры должны идти по возрастанию: целевая, высокая, опасная."; return; }
+        if (supportsAutoControls && ApplyMinimumFanSpeed && ApplyMaximumFanSpeed && MinimumFanSpeedPercent >= MaximumFanSpeedPercent)
+        { Status = "Минимальная скорость вентилятора должна быть ниже максимальной."; return; }
+        if (supportsFanMinimum && ApplyMinimumRequiredFans && MinimumRequiredFans < 0)
+        { Status = "Минимум вентиляторов не может быть отрицательным."; return; }
+        if (supportsFanMinimum && ApplyPauseFanSpeed && (!ApplyPauseMode || PauseModeSelection != CoolingPauseMode.Manual))
+        { Status = "Чтобы менять скорость вентиляторов при паузе, включите параметр «Режим на паузе» и выберите Manual."; return; }
+
+        var enabledFields = new List<string>();
+        if (ApplyCoolingMode) enabledFields.Add($"режим {CoolingModeSelection}");
+        if (ApplyTargetTemperature) enabledFields.Add($"цель {targetTemperature:0.#} °C");
+        if (ApplyHotTemperature) enabledFields.Add($"высокая {hotTemperature:0.#} °C");
+        if (ApplyDangerousTemperature) enabledFields.Add($"опасная {dangerousTemperature:0.#} °C");
+        if (supportsManualControls && ApplyManualFanSpeed) enabledFields.Add($"скорость Manual {ManualFanSpeedPercent}%");
+        if (supportsAutoControls && ApplyMinimumFanSpeed) enabledFields.Add($"min fan {MinimumFanSpeedPercent}%");
+        if (supportsAutoControls && ApplyMaximumFanSpeed) enabledFields.Add($"max fan {MaximumFanSpeedPercent}%");
+        if (supportsFanMinimum && ApplyMinimumRequiredFans) enabledFields.Add($"минимум вентиляторов {MinimumRequiredFans}");
+        if (supportsFanMinimum && ApplyPauseMode) enabledFields.Add($"вентиляторы на паузе {PauseModeSelection}");
+        if (supportsFanMinimum && ApplyPauseFanSpeed) enabledFields.Add($"скорость на паузе {PauseFanSpeedPercent}%");
+        var preview = BuildLimitedPreview("ПРЕДПРОСМОТР · Cooling · будут изменены выбранные параметры", targets.Count,
+            targets.Select(row => $"{row.Ip} — {row.Model}; {string.Join(", ", enabledFields)}"), 8) +
+            "\n\nConstraints проверяются для каждого включённого параметра, а результат подтверждается read-back. При смене режима другие поля режима могут вернуться к значениям по умолчанию. Продолжить?";
         if (ConfirmBatch?.Invoke(preview) != true) { Status = "Операция отменена."; return; }
 
         var settings = new CoolingSettings(CoolingModeSelection, targetTemperature, hotTemperature, dangerousTemperature,
             CoolingModeSelection == CoolingMode.Auto, ManualFanSpeedPercent, MinimumFanSpeedPercent, MaximumFanSpeedPercent,
-            PauseModeSelection, PauseFanSpeedPercent, PauseRuntimeSelection);
+            PauseModeSelection, PauseFanSpeedPercent)
+        {
+            ApplyMode = ApplyCoolingMode,
+            ApplyTargetTemperature = ApplyTargetTemperature,
+            ApplyHotTemperature = ApplyHotTemperature,
+            ApplyDangerousTemperature = ApplyDangerousTemperature,
+            ApplyManualFanSpeed = supportsManualControls && ApplyManualFanSpeed,
+            ApplyMinimumFanSpeed = supportsAutoControls && ApplyMinimumFanSpeed,
+            ApplyMaximumFanSpeed = supportsAutoControls && ApplyMaximumFanSpeed,
+            ApplyMinimumRequiredFans = supportsFanMinimum && ApplyMinimumRequiredFans,
+            MinimumRequiredFans = MinimumRequiredFans,
+            ApplyPauseMode = supportsFanMinimum && ApplyPauseMode,
+            ApplyPauseFanSpeed = supportsFanMinimum && ApplyPauseFanSpeed
+        };
         await RunBatchAsync(targets, async row =>
         {
             var result = await _api.SetCoolingAsync(row.Snapshot.Address, CurrentCredentials(), settings, CancellationToken.None);
@@ -1032,6 +1091,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private static bool TryReadPositiveOrZero(string text, out double value) =>
         (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
          double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value)) && double.IsFinite(value) && value is >= 0 and <= 200;
+
+    private static bool TryReadOptionalCoolingTemperature(bool apply, string text, out double value)
+    {
+        value = 0;
+        if (!apply) return true;
+        return TryReadPositiveOrZero(text, out value);
+    }
 
     private void NotifyDpsSelectionState()
     {
