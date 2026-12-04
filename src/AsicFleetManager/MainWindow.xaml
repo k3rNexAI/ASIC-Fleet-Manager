@@ -233,61 +233,70 @@
             </Grid>
           </TabItem>
           <TabItem Header="Охлаждение">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <Grid Margin="7,4,7,5" HorizontalAlignment="Stretch" VerticalAlignment="Top">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="118"/><ColumnDefinition Width="145"/><ColumnDefinition Width="24"/><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <CheckBox IsChecked="{Binding ApplyCoolingMode}" VerticalAlignment="Center" Margin="2" ToolTip="Применить выбранный режим" />
-                <TextBlock Grid.Column="1" Text="Режим охлаждения" VerticalAlignment="Center" Margin="2" />
-                <ComboBox Grid.Column="2" ItemsSource="{Binding CoolingModeChoices, Mode=OneWay}" SelectedItem="{Binding CoolingModeSelection}" IsEnabled="{Binding ApplyCoolingMode}" Margin="2" />
-                <CheckBox Grid.Row="1" IsChecked="{Binding ApplyTargetTemperature}" VerticalAlignment="Center" Margin="2" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Text="Целевая, °C" VerticalAlignment="Center" Margin="2" />
-                <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding TargetTemperatureText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyTargetTemperature}" Margin="2" />
-                <CheckBox Grid.Row="1" Grid.Column="3" IsChecked="{Binding ApplyHotTemperature}" VerticalAlignment="Center" Margin="2" />
-                <TextBlock Grid.Row="1" Grid.Column="4" Text="Высокая, °C" VerticalAlignment="Center" Margin="2" />
-                <TextBox Grid.Row="1" Grid.Column="5" Text="{Binding HotTemperatureText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyHotTemperature}" Margin="2" />
-                <CheckBox Grid.Row="2" IsChecked="{Binding ApplyDangerousTemperature}" VerticalAlignment="Center" Margin="2" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Text="Опасная, °C" VerticalAlignment="Center" Margin="2" />
-                <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding DangerousTemperatureText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyDangerousTemperature}" Margin="2" />
-                <Grid Grid.Row="3" Grid.ColumnSpan="6">
-                  <Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding CoolingModeSelection}" Value="Auto"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Grid.Style>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="118"/><ColumnDefinition Width="145"/><ColumnDefinition Width="24"/><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <CheckBox IsChecked="{Binding ApplyMinimumFanSpeed}" VerticalAlignment="Center" Margin="2" />
-                  <TextBlock Grid.Column="1" Text="Мин. скорость, %" VerticalAlignment="Center" Margin="2" />
-                  <TextBox Grid.Column="2" Text="{Binding MinimumFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyMinimumFanSpeed}" Margin="2" />
-                  <CheckBox Grid.Column="3" IsChecked="{Binding ApplyMaximumFanSpeed}" VerticalAlignment="Center" Margin="2" />
-                  <TextBlock Grid.Column="4" Text="Макс. скорость, %" VerticalAlignment="Center" Margin="2" />
-                  <TextBox Grid.Column="5" Text="{Binding MaximumFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyMaximumFanSpeed}" Margin="2" />
+            <Grid Margin="6,4,6,4" VerticalAlignment="Top">
+              <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.05*"/><ColumnDefinition Width="1.1*"/></Grid.ColumnDefinitions>
+              <GroupBox Grid.Row="0" Grid.Column="0" Header="Режим и температуры" Padding="4" Margin="1">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="68"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <CheckBox IsChecked="{Binding ApplyCoolingMode}" VerticalAlignment="Center" Margin="1" />
+                  <TextBlock Grid.Column="1" Text="Режим" VerticalAlignment="Center" Margin="2" />
+                  <ComboBox Grid.Column="2" ItemsSource="{Binding CoolingModeChoices, Mode=OneWay}" SelectedItem="{Binding CoolingModeSelection}" IsEnabled="{Binding ApplyCoolingMode}" Margin="1" Height="22" />
+                  <CheckBox Grid.Row="1" IsChecked="{Binding ApplyTargetTemperature}" VerticalAlignment="Center" Margin="1" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="Целевая, °C" VerticalAlignment="Center" Margin="2" />
+                  <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding TargetTemperatureText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyTargetTemperature}" Margin="1" Width="62" Height="22" />
+                  <CheckBox Grid.Row="2" IsChecked="{Binding ApplyHotTemperature}" VerticalAlignment="Center" Margin="1" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="Высокая, °C" VerticalAlignment="Center" Margin="2" />
+                  <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding HotTemperatureText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyHotTemperature}" Margin="1" Width="62" Height="22" />
+                  <CheckBox Grid.Row="3" IsChecked="{Binding ApplyDangerousTemperature}" VerticalAlignment="Center" Margin="1" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Text="Опасная, °C" VerticalAlignment="Center" Margin="2" />
+                  <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding DangerousTemperatureText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyDangerousTemperature}" Margin="1" Width="62" Height="22" />
                 </Grid>
-                <Grid Grid.Row="4" Grid.ColumnSpan="3">
-                  <Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding CoolingModeSelection}" Value="Manual"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Grid.Style>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="118"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <CheckBox IsChecked="{Binding ApplyManualFanSpeed}" VerticalAlignment="Center" Margin="2" />
-                  <TextBlock Grid.Column="1" Text="Скорость Manual, %" VerticalAlignment="Center" Margin="2" />
-                  <TextBox Grid.Column="2" Text="{Binding ManualFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyManualFanSpeed}" Margin="2" />
+              </GroupBox>
+              <GroupBox Grid.Row="0" Grid.Column="1" Header="Управление вентиляторами" Padding="4" Margin="1">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="62"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <Grid x:Name="CoolingAutoFields" Grid.Row="0" Grid.ColumnSpan="3">
+                    <Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding CoolingModeSelection}" Value="Auto"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Grid.Style>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="62"/></Grid.ColumnDefinitions>
+                    <CheckBox IsChecked="{Binding ApplyMinimumFanSpeed}" VerticalAlignment="Center" Margin="1" /><TextBlock Grid.Column="1" Text="Мин. скорость, %" VerticalAlignment="Center" Margin="2" /><TextBox Grid.Column="2" Text="{Binding MinimumFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyMinimumFanSpeed}" Margin="1" Width="56" Height="22" />
+                  </Grid>
+                  <Grid Grid.Row="1" Grid.ColumnSpan="3">
+                    <Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding CoolingModeSelection}" Value="Auto"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Grid.Style>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="62"/></Grid.ColumnDefinitions>
+                    <CheckBox IsChecked="{Binding ApplyMaximumFanSpeed}" VerticalAlignment="Center" Margin="1" /><TextBlock Grid.Column="1" Text="Макс. скорость, %" VerticalAlignment="Center" Margin="2" /><TextBox Grid.Column="2" Text="{Binding MaximumFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyMaximumFanSpeed}" Margin="1" Width="56" Height="22" />
+                  </Grid>
+                  <Grid Grid.Row="0" Grid.ColumnSpan="3">
+                    <Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding CoolingModeSelection}" Value="Manual"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Grid.Style>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="62"/></Grid.ColumnDefinitions>
+                    <CheckBox IsChecked="{Binding ApplyManualFanSpeed}" VerticalAlignment="Center" Margin="1" /><TextBlock Grid.Column="1" Text="Скорость Manual, %" VerticalAlignment="Center" Margin="2" /><TextBox Grid.Column="2" Text="{Binding ManualFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyManualFanSpeed}" Margin="1" Width="56" Height="22" />
+                  </Grid>
+                  <CheckBox Grid.Row="2" IsChecked="{Binding ApplyMinimumRequiredFans}" VerticalAlignment="Center" Margin="1" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="Минимум вентиляторов" VerticalAlignment="Center" Margin="2" ToolTip="Минимальное количество вентиляторов, требуемое BOSminer" />
+                  <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding MinimumRequiredFans, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyMinimumRequiredFans}" Margin="1" Width="56" Height="22" />
                 </Grid>
-                <Grid Grid.Row="4" Grid.Column="3" Grid.ColumnSpan="3">
-                  <Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding CoolingModeSelection}" Value="Auto"><Setter Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding CoolingModeSelection}" Value="Manual"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Grid.Style>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <CheckBox IsChecked="{Binding ApplyMinimumRequiredFans}" VerticalAlignment="Center" Margin="2" />
-                  <TextBlock Grid.Column="1" Text="Минимум вентиляторов" VerticalAlignment="Center" Margin="2" />
-                  <TextBox Grid.Column="2" Text="{Binding MinimumRequiredFans, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyMinimumRequiredFans}" Margin="2" ToolTip="Минимальное количество установленных вентиляторов, необходимое для работы BOSminer" />
+              </GroupBox>
+              <GroupBox Grid.Row="0" Grid.Column="2" Header="Вентиляторы на паузе" Padding="4" Margin="1">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <CheckBox IsChecked="{Binding ApplyPauseMode}" VerticalAlignment="Center" Margin="1" />
+                  <TextBlock Grid.Column="1" Text="Режим" VerticalAlignment="Center" Margin="2" />
+                  <ComboBox Grid.Column="2" ItemsSource="{Binding CoolingPauseModeChoices, Mode=OneWay}" SelectedItem="{Binding PauseModeSelection}" IsEnabled="{Binding ApplyPauseMode}" Margin="1" Height="22" />
+                  <Grid Grid.Row="1" Grid.ColumnSpan="3">
+                    <Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding PauseModeSelection}" Value="Manual"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Grid.Style>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+                    <CheckBox IsChecked="{Binding ApplyPauseFanSpeed}" VerticalAlignment="Center" Margin="1" /><TextBlock Grid.Column="1" Text="Скорость, %" VerticalAlignment="Center" Margin="2" /><TextBox Grid.Column="2" Text="{Binding PauseFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyPauseFanSpeed}" Margin="1" Width="64" Height="22" />
+                  </Grid>
                 </Grid>
-                <Grid Grid.Row="5" Grid.ColumnSpan="6">
-                  <Grid.Style><Style TargetType="Grid"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding CoolingModeSelection}" Value="Auto"><Setter Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding CoolingModeSelection}" Value="Manual"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Grid.Style>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="118"/><ColumnDefinition Width="145"/><ColumnDefinition Width="24"/><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <CheckBox IsChecked="{Binding ApplyPauseMode}" VerticalAlignment="Center" Margin="2" />
-                  <TextBlock Grid.Column="1" Text="Вентиляторы на паузе" VerticalAlignment="Center" Margin="2" />
-                  <ComboBox Grid.Column="2" ItemsSource="{Binding CoolingPauseModeChoices, Mode=OneWay}" SelectedItem="{Binding PauseModeSelection}" IsEnabled="{Binding ApplyPauseMode}" Margin="2" />
-                  <CheckBox Grid.Column="3" IsChecked="{Binding ApplyPauseFanSpeed}" VerticalAlignment="Center" Margin="2" />
-                  <TextBlock Grid.Column="4" Text="Скорость на паузе, %" VerticalAlignment="Center" Margin="2" />
-                  <TextBox Grid.Column="5" Text="{Binding PauseFanSpeedPercent, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ApplyPauseFanSpeed}" Margin="2" />
-                </Grid>
-                <TextBlock Grid.Row="6" Grid.ColumnSpan="6" Text="Отмеченные параметры отправляются и проверяются по constraints устройства. Минимум вентиляторов задаётся для Auto/Manual; непомеченные поля API не получает. Длительность работы вентиляторов на паузе не меняется." TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="2,3" />
-                <Button Grid.Row="7" Grid.ColumnSpan="6" Content="Применить Cooling" HorizontalAlignment="Left" Command="{Binding ApplyCoolingCommand}" Margin="2,4" Background="#E3EFFA" BorderBrush="#4B86B7" />
-                <TextBlock Grid.Row="8" Grid.ColumnSpan="6" Text="Перед записью проверяются только включённые constraints; read-back подтверждает выбранные значения. При смене режима API может сбросить непереносимые параметры." TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="2" />
-              </Grid>
-            </ScrollViewer>
+              </GroupBox>
+              <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="3,4,0,0">
+                <Button Content="Применить Cooling" Command="{Binding ApplyCoolingCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" Padding="8,2" />
+                <TextBlock Text=" Непомеченные параметры не отправляются; диапазоны проверяются по constraints каждого ASIC. Длительность паузы не меняется." FontSize="10" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Grid>
           </TabItem>
         </TabControl>
       </Grid>
@@ -311,6 +320,8 @@
         <DataGridTextColumn Header="Type" SortMemberPath="Model" Binding="{Binding Model, Mode=OneWay}" Width="200" />
         <DataGridTextColumn Header="Braiins OS" SortMemberPath="Firmware" Binding="{Binding Firmware, Mode=OneWay}" Width="95" />
         <DataGridTextColumn Header="Tuner" SortMemberPath="Tuner" Binding="{Binding Tuner, Mode=OneWay}" Width="85" />
+        <DataGridTextColumn Header="Cooling mode" SortMemberPath="CoolingModeText" Binding="{Binding CoolingModeText, Mode=OneWay}" Width="115" />
+        <DataGridTextColumn Header="Fans on pause" SortMemberPath="FansOnPause" Binding="{Binding FansOnPause, Mode=OneWay}" Width="115" />
         <DataGridTextColumn Header="Hashrate 5m (TH/s)" SortMemberPath="HashrateThs" Binding="{Binding Hashrate, Mode=OneWay}" Width="145">
           <DataGridTextColumn.ElementStyle>
             <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{Binding HashrateForeground, Mode=OneWay}" /></Style>

@@ -51,6 +51,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             target = BraiinsTelemetryParser.ReadConfiguredTarget(configuration?.RootElement, performanceMode?.RootElement);
         }
         var fans = BraiinsTelemetryParser.ReadFanCounts(coolingState?.RootElement);
+        var cooling = BraiinsTelemetryParser.ReadCoolingConfiguration(configuration?.RootElement);
         var hashboards = BraiinsTelemetryParser.ReadHashboardCounts(hashboardState?.RootElement);
 
         return new MinerSnapshot
@@ -72,6 +73,9 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             TotalHashboardCount = hashboards?.Total,
             WorkingFanCount = fans?.Working,
             TotalFanCount = fans?.Total,
+            ConfiguredCoolingMode = cooling.CoolingMode,
+            ConfiguredPauseMode = cooling.PauseMode,
+            ConfiguredPauseFanSpeedRatio = cooling.PauseFanSpeedRatio,
             ElapsedSeconds = BraiinsMetricsParser.ReadElapsedSeconds(root),
             PoolGroupUid = pool?.Uid,
             PoolGroupName = pool?.Name,

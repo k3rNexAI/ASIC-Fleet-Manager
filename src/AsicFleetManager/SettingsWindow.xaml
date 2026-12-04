@@ -47,16 +47,31 @@
             <CheckBox Content="Модель" IsChecked="{Binding TableSettings.ShowModel, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Версия Braiins OS" IsChecked="{Binding TableSettings.ShowFirmware, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Тюнер" IsChecked="{Binding TableSettings.ShowTuner, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+            <CheckBox Content="Режим охлаждения" IsChecked="{Binding TableSettings.ShowCoolingMode, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+            <CheckBox Content="Вентиляторы на паузе" IsChecked="{Binding TableSettings.ShowFansOnPause, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Hashrate 5m" IsChecked="{Binding TableSettings.ShowHashrate, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Real-time Hashrate" IsChecked="{Binding TableSettings.ShowRealtimeHashrate, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Target" IsChecked="{Binding TableSettings.ShowTarget, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Потребление (прибл.)" IsChecked="{Binding TableSettings.ShowApproximatePower, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Вентиляторы" IsChecked="{Binding TableSettings.ShowFans, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Elapsed" IsChecked="{Binding TableSettings.ShowElapsed, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
-            <CheckBox Content="URL пулов (Pool N)" IsChecked="{Binding TableSettings.ShowPoolUrls, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
-            <CheckBox Content="Воркеры (Worker N)" IsChecked="{Binding TableSettings.ShowPoolWorkers, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Результат операции" IsChecked="{Binding TableSettings.ShowOperation, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
           </UniformGrid>
+          <GroupBox Header="Пулы и воркеры по номерам" Padding="5" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="Столбцы появятся после первого сканирования ASIC с настроенными пулами." FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="2,0,2,4" />
+              <ItemsControl ItemsSource="{Binding PoolColumnVisibilityOptions, Mode=OneWay}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Columns="4" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <CheckBox Content="{Binding Label}" IsChecked="{Binding IsVisible, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </GroupBox>
           <GroupBox Header="Формат вывода" Padding="10" Margin="0,0,0,12">
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>

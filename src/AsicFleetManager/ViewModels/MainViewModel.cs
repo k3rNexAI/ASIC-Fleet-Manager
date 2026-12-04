@@ -41,6 +41,15 @@ public sealed class DeviceRow : INotifyPropertyChanged
     public double? TargetSortValue => Snapshot.TargetPowerWatts ?? Snapshot.TargetHashrateThs;
     public double? ApproximatePowerWatts => _approximatePowerWatts;
     public int? WorkingFanCount => Snapshot.WorkingFanCount;
+    public string CoolingModeText => Snapshot.ConfiguredCoolingMode?.ToString() ?? "—";
+    public string FansOnPause => Snapshot.ConfiguredPauseMode switch
+    {
+        CoolingPauseMode.Auto => "Auto",
+        CoolingPauseMode.Manual when Snapshot.ConfiguredPauseFanSpeedRatio is { } ratio && ratio is >= 0 and <= 1 =>
+            $"Manual · {(ratio * 100).ToString("0.#", CultureInfo.CurrentCulture)}%",
+        CoolingPauseMode.Manual => "Manual",
+        _ => "—"
+    };
     public string Target => Snapshot.TargetPowerWatts is { } watts
         ? $"{watts.ToString("N0", CultureInfo.CurrentCulture)} W"
         : Snapshot.TargetHashrateThs is { } ths
@@ -210,6 +219,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ScanRangeEntry> ScanRanges { get; } = [];
     public ObservableCollection<ScanRangeListRow> RangeListRows { get; } = [];
     public ObservableCollection<DeviceRow> Devices { get; } = [];
+    public ObservableCollection<PoolColumnVisibilityOption> PoolColumnVisibilityOptions { get; } = [];
     public ICollectionView DeviceView { get; }
     public DeviceTablePreferences TableSettings { get; }
     public IReadOnlyList<TunerType> TunerChoices { get; } = [TunerType.Continuous, TunerType.Normal];
@@ -420,6 +430,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         DeviceView = CollectionViewSource.GetDefaultView(Devices);
         DeviceView.Filter = FilterDevice;
         DeviceView.SortDescriptions.Add(new SortDescription(nameof(DeviceRow.IpSortKey), ListSortDirection.Ascending));
+        Devices.CollectionChanged += Devices_OnCollectionChanged;
         TableSettings = DeviceTablePreferencesStore.Load();
         TableSettings.PropertyChanged += (_, _) =>
         {
@@ -638,6 +649,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (e.PropertyName == nameof(ScanRangeEntry.IsEnabled))
             PropertyChanged?.Invoke(this, new(nameof(AreAllRangesEnabled)));
         SaveLocalPreferences();
+    }
+
+    private void Devices_OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.NewItems is null) return;
+        foreach (DeviceRow row in e.NewItems)
+        {
+            var existingPoolCount = PoolColumnVisibilityOptions.Count / 2;
+            for (var index = existingPoolCount; index < row.Snapshot.Pools.Count; index++)
+            {
+                var number = index + 1;
+                PoolColumnVisibilityOptions.Add(new(TableSettings, $"PoolUrl:{index}", $"Pool {number}"));
+                PoolColumnVisibilityOptions.Add(new(TableSettings, $"PoolWorker:{index}", $"Worker {number}"));
+            }
+        }
     }
 
     private void SaveLocalPreferences() => ApplicationPreferencesStore.Save(new ApplicationPreferences

@@ -83,6 +83,42 @@ public static class BraiinsTelemetryParser
         return (working, total);
     }
 
+    /// <summary>Reads configured cooling mode and fan-pause behavior from configuration/miner.</summary>
+    public static (CoolingMode? CoolingMode, CoolingPauseMode? PauseMode, double? PauseFanSpeedRatio) ReadCoolingConfiguration(JsonElement? document)
+    {
+        if (document is not { ValueKind: JsonValueKind.Object } root ||
+            !TryGetProperty(root, out var temperature, "temperature") ||
+            !TryGetProperty(temperature, out var modes, "mode") || modes.ValueKind != JsonValueKind.Object)
+            return (null, null, null);
+
+        JsonElement selectedMode = default;
+        CoolingMode? coolingMode = null;
+        foreach (var property in modes.EnumerateObject())
+        {
+            if (!Enum.TryParse<CoolingMode>(property.Name, ignoreCase: true, out var parsedMode)) continue;
+            coolingMode = parsedMode;
+            selectedMode = property.Value;
+            break;
+        }
+
+        if (coolingMode is null || !TryGetProperty(selectedMode, out var pause, "pause_mode") ||
+            !TryGetProperty(pause, out var pauseModes, "mode") || pauseModes.ValueKind != JsonValueKind.Object)
+            return (coolingMode, null, null);
+
+        foreach (var property in pauseModes.EnumerateObject())
+        {
+            if (!Enum.TryParse<CoolingPauseMode>(property.Name, ignoreCase: true, out var pauseMode)) continue;
+            double? ratio = pauseMode == CoolingPauseMode.Manual &&
+                            TryGetProperty(property.Value, out var speed, "pause_cooldown_fan_speed_ratio") &&
+                            TryReadDouble(speed, out var value) && double.IsFinite(value)
+                ? value
+                : null;
+            return (coolingMode, pauseMode, ratio);
+        }
+
+        return (coolingMode, null, null);
+    }
+
     /// <summary>Counts hashboards whose reported real hashrate is greater than zero.</summary>
     public static (int Working, int Total)? ReadHashboardCounts(JsonElement? document)
     {

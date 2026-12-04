@@ -156,6 +156,8 @@ public partial class MainWindow : Window
                 nameof(DeviceRow.Model) => _viewModel.TableSettings.ShowModel,
                 nameof(DeviceRow.Firmware) => _viewModel.TableSettings.ShowFirmware,
                 nameof(DeviceRow.Tuner) => _viewModel.TableSettings.ShowTuner,
+                nameof(DeviceRow.CoolingModeText) => _viewModel.TableSettings.ShowCoolingMode,
+                nameof(DeviceRow.FansOnPause) => _viewModel.TableSettings.ShowFansOnPause,
                 nameof(DeviceRow.HashrateThs) => _viewModel.TableSettings.ShowHashrate,
                 nameof(DeviceRow.RealtimeHashrateThs) => _viewModel.TableSettings.ShowRealtimeHashrate,
                 nameof(DeviceRow.TargetSortValue) => _viewModel.TableSettings.ShowTarget,
@@ -163,8 +165,9 @@ public partial class MainWindow : Window
                 nameof(DeviceRow.WorkingFanCount) => _viewModel.TableSettings.ShowFans,
                 nameof(DeviceRow.ElapsedSeconds) => _viewModel.TableSettings.ShowElapsed,
                 nameof(DeviceRow.Operation) => _viewModel.TableSettings.ShowOperation,
-                _ when column.SortMemberPath?.StartsWith("PoolUrl:", StringComparison.Ordinal) == true => _viewModel.TableSettings.ShowPoolUrls,
-                _ when column.SortMemberPath?.StartsWith("PoolWorker:", StringComparison.Ordinal) == true => _viewModel.TableSettings.ShowPoolWorkers,
+                _ when column.SortMemberPath?.StartsWith("PoolUrl:", StringComparison.Ordinal) == true ||
+                       column.SortMemberPath?.StartsWith("PoolWorker:", StringComparison.Ordinal) == true =>
+                    _viewModel.TableSettings.IsPoolColumnVisible(column.SortMemberPath),
                 _ => true
             };
             column.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -257,6 +260,8 @@ public partial class MainWindow : Window
             if (field == nameof(DeviceRow.Model)) return CompareText(left.Model, right.Model);
             if (field == nameof(DeviceRow.Firmware)) return CompareText(left.Firmware, right.Firmware);
             if (field == nameof(DeviceRow.Tuner)) return CompareText(left.Tuner, right.Tuner);
+            if (field == nameof(DeviceRow.CoolingModeText)) return CompareText(left.CoolingModeText, right.CoolingModeText);
+            if (field == nameof(DeviceRow.FansOnPause)) return CompareText(left.FansOnPause, right.FansOnPause);
             if (field == nameof(DeviceRow.HashrateThs)) return CompareNullable(left.Snapshot.HashrateThs, right.Snapshot.HashrateThs);
             if (field == nameof(DeviceRow.TargetSortValue))
             {

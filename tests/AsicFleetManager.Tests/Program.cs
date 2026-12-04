@@ -157,6 +157,16 @@ Assert(fanCounts is { Working: 2, Total: 3 },
     "Only fans reporting RPM greater than zero are counted as running.");
 Assert(BraiinsTelemetryParser.ReadFanCounts(JsonDocument.Parse("{}").RootElement) is null,
     "Unavailable cooling state must remain distinct from a zero-fan response.");
+const string coolingModeConfigJson = """{"temperature":{"mode":{"auto":{"pause_mode":{"mode":{"manual":{"pause_cooldown_fan_speed_ratio":0.35}}}}}}}""";
+using var coolingModeConfigDocument = JsonDocument.Parse(coolingModeConfigJson);
+var coolingConfig = BraiinsTelemetryParser.ReadCoolingConfiguration(coolingModeConfigDocument.RootElement);
+Assert(coolingConfig.CoolingMode == CoolingMode.Auto && coolingConfig.PauseMode == CoolingPauseMode.Manual && coolingConfig.PauseFanSpeedRatio == 0.35,
+    "Cooling configuration parser must read Auto mode and manual pause-fan speed from the selected oneof branch.");
+const string manualCoolingModeConfigJson = """{"temperature":{"mode":{"manual":{"pause_mode":{"mode":{"auto":{}}}}}}}""";
+using var manualCoolingModeConfigDocument = JsonDocument.Parse(manualCoolingModeConfigJson);
+var manualCoolingConfig = BraiinsTelemetryParser.ReadCoolingConfiguration(manualCoolingModeConfigDocument.RootElement);
+Assert(manualCoolingConfig.CoolingMode == CoolingMode.Manual && manualCoolingConfig.PauseMode == CoolingPauseMode.Auto && manualCoolingConfig.PauseFanSpeedRatio is null,
+    "Cooling configuration parser must read Manual mode and automatic fan pause without a manual speed.");
 const string hashboardsJson = """{"hashboards":[{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":1000}}}},{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":0}}}},{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":500}}}}]}""";
 using var hashboardsDocument = JsonDocument.Parse(hashboardsJson);
 Assert(BraiinsTelemetryParser.ReadHashboardCounts(hashboardsDocument.RootElement) is { Working: 2, Total: 3 },
@@ -354,7 +364,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.9</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.10</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -395,15 +405,28 @@ Assert(settingsWindowXaml.Contains("Header=\"Таблица устройств\"
        preferencesSource.Contains("ShowFans", StringComparison.Ordinal) &&
        preferencesSource.Contains("HashrateDecimals", StringComparison.Ordinal) &&
        preferencesSource.Contains("FontSize", StringComparison.Ordinal) &&
-       preferencesSource.Contains("ShowPoolUrls", StringComparison.Ordinal) &&
-       preferencesSource.Contains("ShowPoolWorkers", StringComparison.Ordinal) &&
+       preferencesSource.Contains("PoolColumnVisibility", StringComparison.Ordinal) &&
+       preferencesSource.Contains("IsPoolColumnVisible", StringComparison.Ordinal) &&
+       preferencesSource.Contains("ShowCoolingMode", StringComparison.Ordinal) &&
+       preferencesSource.Contains("ShowFansOnPause", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("TableFontSizeChoices", StringComparison.Ordinal) &&
-       settingsWindowXaml.Contains("TableSettings.ShowPoolUrls", StringComparison.Ordinal) &&
-       settingsWindowXaml.Contains("TableSettings.ShowPoolWorkers", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("PoolColumnVisibilityOptions", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("{Binding Label}", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableSettings.ShowCoolingMode", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableSettings.ShowFansOnPause", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("$\"PoolUrl:{index}\"", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("$\"PoolWorker:{index}\"", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("IsPoolColumnVisible(column.SortMemberPath)", StringComparison.Ordinal) &&
+       !settingsWindowXaml.Contains("TableSettings.ShowPoolUrls", StringComparison.Ordinal) &&
+       !settingsWindowXaml.Contains("TableSettings.ShowPoolWorkers", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("SortMemberPath=\"CoolingModeText\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("SortMemberPath=\"FansOnPause\"", StringComparison.Ordinal) &&
+       !mainWindowXaml[mainWindowXaml.IndexOf("<TabItem Header=\"Охлаждение\"", StringComparison.Ordinal)..mainWindowXaml.IndexOf("</TabItem>", mainWindowXaml.IndexOf("<TabItem Header=\"Охлаждение\"", StringComparison.Ordinal), StringComparison.Ordinal)].Contains("<ScrollViewer", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Width=\"62\" Height=\"22\"", StringComparison.Ordinal) &&
        preferencesSource.Contains("ElapsedFormat", StringComparison.Ordinal) &&
        tablePreferencesStore.Contains("device-table.json", StringComparison.Ordinal) &&
        tablePreferencesStore.Contains("legacyShowPools", StringComparison.Ordinal),
-    "Настройки шрифта, раздельной видимости пулов/worker-ов и формата таблицы должны сохраняться; старый ShowPools мигрируется.");
+    "Настройки таблицы включают отдельные пронумерованные Pool/Worker флаги, Cooling columns и компактную Cooling-вкладку без скроллера.");
 Assert(applicationPreferencesStore.Contains("application-settings.json", StringComparison.Ordinal) &&
        applicationPreferencesStore.Contains("ScanRanges", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("MonitoringEnabled", StringComparison.Ordinal) &&
@@ -467,7 +490,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.9 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.10 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

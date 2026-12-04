@@ -74,6 +74,9 @@ public sealed record MinerSnapshot
     public int? TotalHashboardCount { get; init; }
     public int? WorkingFanCount { get; init; }
     public int? TotalFanCount { get; init; }
+    public CoolingMode? ConfiguredCoolingMode { get; init; }
+    public CoolingPauseMode? ConfiguredPauseMode { get; init; }
+    public double? ConfiguredPauseFanSpeedRatio { get; init; }
     public long? ElapsedSeconds { get; init; }
     public string? PoolGroupUid { get; init; }
     public string? PoolGroupName { get; init; }

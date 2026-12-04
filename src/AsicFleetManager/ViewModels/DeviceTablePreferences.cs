@@ -11,15 +11,19 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
     private bool _showModel = true;
     private bool _showFirmware = true;
     private bool _showTuner = true;
+    private bool _showCoolingMode = true;
+    private bool _showFansOnPause = true;
     private bool _showHashrate = true;
     private bool _showRealtimeHashrate = true;
     private bool _showTarget = true;
     private bool _showApproximatePower = true;
     private bool _showFans = true;
     private bool _showElapsed = true;
+    // These flags preserve settings from versions that only offered global pool/worker switches.
     private bool _showPoolUrls = true;
     private bool _showPoolWorkers = true;
     private bool _showOperation = true;
+    private Dictionary<string, bool> _poolColumnVisibility = new(StringComparer.Ordinal);
     private int _hashrateDecimals = 1;
     private int _fontSize = 12;
     private string _elapsedFormat = "Days";
@@ -30,6 +34,8 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
     public bool ShowModel { get => _showModel; set => Set(ref _showModel, value); }
     public bool ShowFirmware { get => _showFirmware; set => Set(ref _showFirmware, value); }
     public bool ShowTuner { get => _showTuner; set => Set(ref _showTuner, value); }
+    public bool ShowCoolingMode { get => _showCoolingMode; set => Set(ref _showCoolingMode, value); }
+    public bool ShowFansOnPause { get => _showFansOnPause; set => Set(ref _showFansOnPause, value); }
     public bool ShowHashrate { get => _showHashrate; set => Set(ref _showHashrate, value); }
     public bool ShowRealtimeHashrate { get => _showRealtimeHashrate; set => Set(ref _showRealtimeHashrate, value); }
     public bool ShowTarget { get => _showTarget; set => Set(ref _showTarget, value); }
@@ -39,9 +45,25 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
     public bool ShowPoolUrls { get => _showPoolUrls; set => Set(ref _showPoolUrls, value); }
     public bool ShowPoolWorkers { get => _showPoolWorkers; set => Set(ref _showPoolWorkers, value); }
     public bool ShowOperation { get => _showOperation; set => Set(ref _showOperation, value); }
+    public Dictionary<string, bool> PoolColumnVisibility
+    {
+        get => _poolColumnVisibility;
+        set => Set(ref _poolColumnVisibility, value ?? new(StringComparer.Ordinal));
+    }
     public int HashrateDecimals { get => _hashrateDecimals; set => Set(ref _hashrateDecimals, Math.Clamp(value, 0, 3)); }
     public int FontSize { get => _fontSize; set => Set(ref _fontSize, Math.Clamp(value, 8, 20)); }
     public string ElapsedFormat { get => _elapsedFormat; set => Set(ref _elapsedFormat, value is "Days" or "Hours" ? value : "Days"); }
+
+    public bool IsPoolColumnVisible(string key) => PoolColumnVisibility.TryGetValue(key, out var visible)
+        ? visible
+        : key.StartsWith("PoolUrl:", StringComparison.Ordinal) ? ShowPoolUrls : ShowPoolWorkers;
+
+    public void SetPoolColumnVisibility(string key, bool visible)
+    {
+        if (PoolColumnVisibility.TryGetValue(key, out var current) && current == visible) return;
+        var updated = new Dictionary<string, bool>(PoolColumnVisibility, StringComparer.Ordinal) { [key] = visible };
+        PoolColumnVisibility = updated;
+    }
 
     /// <summary>Последовательность колонок по стабильному ключу, сохраняемая при закрытии окна.</summary>
     public Dictionary<string, int> ColumnDisplayOrder
@@ -58,4 +80,23 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
         field = value;
         PropertyChanged?.Invoke(this, new(propertyName));
     }
+}
+
+/// <summary>A single numbered URL or worker visibility option shown in the settings window.</summary>
+public sealed class PoolColumnVisibilityOption(DeviceTablePreferences preferences, string key, string label) : INotifyPropertyChanged
+{
+    public string Key { get; } = key;
+    public string Label { get; } = label;
+    public bool IsVisible
+    {
+        get => preferences.IsPoolColumnVisible(Key);
+        set
+        {
+            if (IsVisible == value) return;
+            preferences.SetPoolColumnVisibility(Key, value);
+            PropertyChanged?.Invoke(this, new(nameof(IsVisible)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 }
