@@ -98,6 +98,23 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             BraiinsMetricsParser.ReadApproximatePowerWatts(statistics?.RootElement));
     }
 
+    public async Task<MinerLiveTelemetry> GetLiveTelemetryAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken)
+    {
+        var token = await LoginAsync(address, credentials, cancellationToken);
+        // Fan and board endpoints are optional and sampled sparingly by the UI. Short per-endpoint
+        // timeouts keep unsupported/slow firmware from holding up the normal hashrate refresh.
+        using var coolingState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/cooling/state", token,
+            TimeSpan.FromSeconds(1), cancellationToken);
+        using var hashboardState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/miner/hw/hashboards", token,
+            TimeSpan.FromSeconds(1), cancellationToken);
+        var fans = BraiinsTelemetryParser.ReadFanCounts(coolingState?.RootElement);
+        var boards = BraiinsTelemetryParser.ReadHashboardCounts(hashboardState?.RootElement);
+        return new(
+            BraiinsTelemetryParser.ReadFanTelemetry(coolingState?.RootElement), fans?.Working, fans?.Total,
+            BraiinsTelemetryParser.ReadHashboardTelemetry(hashboardState?.RootElement), boards?.Working, boards?.Total,
+            BraiinsTelemetryParser.ReadHottestHashboardMaxChipTemperature(hashboardState?.RootElement));
+    }
+
     public Task<DeviceOperationResult> PauseAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken) =>
         ExecuteMinerActionAsync(address, credentials, "/api/v1/actions/pause", expected: true, "Pause", cancellationToken);
 

@@ -23,6 +23,13 @@ public sealed class DeviceRow : INotifyPropertyChanged
     private double? _hashrateThs;
     private double? _realtimeHashrateThs;
     private double? _approximatePowerWatts;
+    private IReadOnlyList<FanTelemetry> _fansTelemetry = [];
+    private IReadOnlyList<HashboardTelemetry> _hashboardsTelemetry = [];
+    private int? _workingFanCount;
+    private int? _totalFanCount;
+    private int? _workingHashboardCount;
+    private int? _totalHashboardCount;
+    private double? _hottestHashboardMaxChipTemperatureC;
     private MetricTrend _hashrateTrend;
     private MetricTrend _realtimeHashrateTrend;
     private string _elapsedFormat = "Days";
@@ -40,17 +47,19 @@ public sealed class DeviceRow : INotifyPropertyChanged
     public int TargetSortUnit => Snapshot.TargetPowerWatts is not null ? 0 : Snapshot.TargetHashrateThs is not null ? 1 : 2;
     public double? TargetSortValue => Snapshot.TargetPowerWatts ?? Snapshot.TargetHashrateThs;
     public double? ApproximatePowerWatts => _approximatePowerWatts;
-    public int? WorkingFanCount => Snapshot.WorkingFanCount;
-    public int? WorkingHashboardCount => Snapshot.WorkingHashboardCount;
-    public string HashboardCounts => Snapshot.WorkingHashboardCount is { } workingBoards && Snapshot.TotalHashboardCount is { } totalBoards
+    public int? WorkingFanCount => _workingFanCount;
+    public int? WorkingHashboardCount => _workingHashboardCount;
+    public int? TotalFanCount => _totalFanCount;
+    public int? TotalHashboardCount => _totalHashboardCount;
+    public string HashboardCounts => _workingHashboardCount is { } workingBoards && _totalHashboardCount is { } totalBoards
         ? $"{workingBoards}/{totalBoards}" : "—";
-    public string FanRpmReadings => Snapshot.FansTelemetry.Count == 0 ? "—" : string.Join(" · ", Snapshot.FansTelemetry
+    public string FanRpmReadings => _fansTelemetry.Count == 0 ? "—" : string.Join(" · ", _fansTelemetry
         .Select((fan, index) => $"F{fan.Position ?? index + 1}: {(fan.Rpm is { } rpm ? rpm.ToString("N0", CultureInfo.CurrentCulture) : "—")}"));
-    public string HashboardHashrates => Snapshot.HashboardsTelemetry.Count == 0 ? "—" : string.Join(" · ", Snapshot.HashboardsTelemetry
+    public string HashboardHashrates => _hashboardsTelemetry.Count == 0 ? "—" : string.Join(" · ", _hashboardsTelemetry
         .Select(board => $"{board.Id}: {(board.HashrateThs is { } rate ? rate.ToString($"N{_hashrateDecimals}", CultureInfo.CurrentCulture) : "—")}"));
-    public string HottestBoardMaxChipTemperature => Snapshot.HottestHashboardMaxChipTemperatureC is { } temperature
+    public double? HottestBoardMaxChipTemperatureC => _hottestHashboardMaxChipTemperatureC;
+    public string HottestBoardMaxChipTemperature => _hottestHashboardMaxChipTemperatureC is { } temperature
         ? $"{temperature.ToString("N1", CultureInfo.CurrentCulture)} °C" : "—";
-    public double? HottestBoardMaxChipTemperatureC => Snapshot.HottestHashboardMaxChipTemperatureC;
     public string CoolingModeText => Snapshot.ConfiguredCoolingMode?.ToString() ?? "—";
     public string FansOnPause => Snapshot.ConfiguredPauseMode switch
     {
@@ -68,7 +77,7 @@ public sealed class DeviceRow : INotifyPropertyChanged
     public string ApproximatePower => _approximatePowerWatts is { } watts
         ? watts.ToString("N0", CultureInfo.CurrentCulture)
         : "—";
-    public string Fans => Snapshot.WorkingFanCount is { } working && Snapshot.TotalFanCount is { } total
+    public string Fans => _workingFanCount is { } working && _totalFanCount is { } total
         ? $"{working}/{total}"
         : "—";
     public Brush HashrateForeground => TrendBrush(_hashrateTrend);
@@ -107,6 +116,13 @@ public sealed class DeviceRow : INotifyPropertyChanged
             _hashrateThs = Snapshot.HashrateThs;
             _realtimeHashrateThs = Snapshot.RealtimeHashrateThs;
             _approximatePowerWatts = Snapshot.ApproximatePowerWatts;
+            _fansTelemetry = Snapshot.FansTelemetry;
+            _hashboardsTelemetry = Snapshot.HashboardsTelemetry;
+            _workingFanCount = Snapshot.WorkingFanCount;
+            _totalFanCount = Snapshot.TotalFanCount;
+            _workingHashboardCount = Snapshot.WorkingHashboardCount;
+            _totalHashboardCount = Snapshot.TotalHashboardCount;
+            _hottestHashboardMaxChipTemperatureC = Snapshot.HottestHashboardMaxChipTemperatureC;
             _metricsInitialized = true;
         }
         OnPropertyChanged(nameof(Hashrate));
@@ -127,6 +143,40 @@ public sealed class DeviceRow : INotifyPropertyChanged
         OnPropertyChanged(nameof(RealtimeHashrate));
         OnPropertyChanged(nameof(RealtimeHashrateForeground));
         OnPropertyChanged(nameof(ApproximatePower));
+    }
+
+    public void UpdateLiveTelemetry(MinerLiveTelemetry telemetry)
+    {
+        if (telemetry.FansTelemetry is not null)
+        {
+            _fansTelemetry = telemetry.FansTelemetry;
+            OnPropertyChanged(nameof(FanRpmReadings));
+        }
+        if (telemetry.WorkingFanCount is not null || telemetry.TotalFanCount is not null)
+        {
+            _workingFanCount = telemetry.WorkingFanCount ?? _workingFanCount;
+            _totalFanCount = telemetry.TotalFanCount ?? _totalFanCount;
+            OnPropertyChanged(nameof(WorkingFanCount));
+            OnPropertyChanged(nameof(Fans));
+        }
+        if (telemetry.HashboardsTelemetry is not null)
+        {
+            _hashboardsTelemetry = telemetry.HashboardsTelemetry;
+            OnPropertyChanged(nameof(HashboardHashrates));
+        }
+        if (telemetry.WorkingHashboardCount is not null || telemetry.TotalHashboardCount is not null)
+        {
+            _workingHashboardCount = telemetry.WorkingHashboardCount ?? _workingHashboardCount;
+            _totalHashboardCount = telemetry.TotalHashboardCount ?? _totalHashboardCount;
+            OnPropertyChanged(nameof(WorkingHashboardCount));
+            OnPropertyChanged(nameof(HashboardCounts));
+        }
+        if (telemetry.HottestHashboardMaxChipTemperatureC is { } temperature)
+        {
+            _hottestHashboardMaxChipTemperatureC = temperature;
+            OnPropertyChanged(nameof(HottestBoardMaxChipTemperature));
+            OnPropertyChanged(nameof(HottestBoardMaxChipTemperatureC));
+        }
     }
 
     private static MetricTrend CompareTrend(double? previous, double? current) =>
@@ -226,6 +276,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _activeDeviceFilter = "Online";
     private string _lowHashrateThresholdText = "100";
     private CancellationTokenSource? _liveMetricsCancellation;
+    private int _hardwareTelemetryRefreshInProgress;
 
     public ObservableCollection<ScanRangeEntry> ScanRanges { get; } = [];
     public ObservableCollection<ScanRangeListRow> RangeListRows { get; } = [];
@@ -408,8 +459,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new(nameof(MonitoringEnabled)));
             SaveLocalPreferences();
             Status = value
-                ? "Мониторинг real-time hashrate включён."
-                : "Мониторинг отключён; показывается последнее полученное значение last_5s.";
+                ? "Мониторинг метрик включён: hashrate каждые 10 с, телеметрия плат и вентиляторов — поочерёдно примерно раз в минуту."
+                : "Мониторинг отключён; сохраняются последние значения hashrate, хешрейта плат, температуры и RPM.";
         }
     }
 
@@ -582,10 +633,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         double.IsFinite(threshold) && threshold >= 0;
 
     private static bool HasHashboardCount(DeviceRow row, int count) =>
-        row.Snapshot.Error is null && row.Snapshot.TotalHashboardCount == 3 && row.Snapshot.WorkingHashboardCount == count;
+        row.Snapshot.Error is null && row.TotalHashboardCount == 3 && row.WorkingHashboardCount == count;
 
     private static bool HasFanCount(DeviceRow row, int count) =>
-        row.Snapshot.Error is null && row.Snapshot.TotalFanCount == 4 && row.Snapshot.WorkingFanCount == count;
+        row.Snapshot.Error is null && row.TotalFanCount == 4 && row.WorkingFanCount == count;
 
     private void NotifyDeviceFilterCounts()
     {
@@ -910,6 +961,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         var cancellationToken = refreshCancellation.Token;
         using var concurrency = new SemaphoreSlim(8, 8);
+        var telemetryCycle = 0;
         try
         {
             while (true)
@@ -918,6 +970,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 var rows = Devices.Where(row => row.Snapshot.Error is null).ToArray();
                 if (MonitoringEnabled)
                 {
+                    telemetryCycle = (telemetryCycle + 1) % 6;
+                    var telemetryRows = rows.Where((_, index) => index % 6 == telemetryCycle).ToArray();
                     await Task.WhenAll(rows.Select(async row =>
                     {
                         await concurrency.WaitAsync(cancellationToken);
@@ -928,7 +982,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
                             var metrics = await _api.GetLiveMetricsAsync(row.Snapshot.Address, CurrentCredentials(), requestTimeout.Token);
                             await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                             {
-                                if (MonitoringEnabled) row.UpdateLiveMetrics(metrics);
+                                if (!MonitoringEnabled) return;
+                                row.UpdateLiveMetrics(metrics);
                             });
                         }
                         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -941,6 +996,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                         }
                         finally { concurrency.Release(); }
                     }));
+                    if (telemetryRows.Length > 0) _ = RefreshHardwareTelemetryAsync(telemetryRows, cancellationToken);
                 }
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
@@ -956,6 +1012,60 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (ReferenceEquals(_liveMetricsCancellation, refreshCancellation)) _liveMetricsCancellation = null;
             refreshCancellation.Dispose();
+        }
+    }
+
+    private async Task RefreshHardwareTelemetryAsync(IReadOnlyList<DeviceRow> rows, CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _hardwareTelemetryRefreshInProgress, 1) != 0) return;
+        using var concurrency = new SemaphoreSlim(2, 2);
+        try
+        {
+            await Task.WhenAll(rows.Select(async row =>
+            {
+                var acquired = false;
+                try
+                {
+                    await concurrency.WaitAsync(cancellationToken);
+                    acquired = true;
+                    if (!MonitoringEnabled) return;
+                    using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    requestTimeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(3, Math.Clamp(ProbeTimeoutSeconds, 2, 30))));
+                    var telemetry = await _api.GetLiveTelemetryAsync(row.Snapshot.Address, CurrentCredentials(), requestTimeout.Token);
+                    await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                    {
+                        if (MonitoringEnabled) row.UpdateLiveTelemetry(telemetry);
+                    });
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // Closing or starting another scan cancels any queued sensor reads.
+                }
+                catch
+                {
+                    // Sensor errors keep the last good values and never interfere with hashrate polling.
+                }
+                finally
+                {
+                    if (acquired) concurrency.Release();
+                }
+            }));
+
+            if (!cancellationToken.IsCancellationRequested && MonitoringEnabled)
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    if (!MonitoringEnabled) return;
+                    NotifyDeviceFilterCounts();
+                    DeviceView.Refresh();
+                });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Expected when monitoring ends with the window or a new scan.
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _hardwareTelemetryRefreshInProgress, 0);
         }
     }
 

@@ -33,8 +33,8 @@
           <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding LowHashrateThresholdText, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" Margin="0,10,0,0" ToolTip="Нулевой хеш выделяется отдельно; низкий хеш — больше нуля и ниже этого порога." />
         </Grid>
         <CheckBox Content="Показывать только успешно найденные майнеры" IsChecked="{Binding OnlySuccess, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,10" />
-        <CheckBox Content="Мониторинг real-time hashrate" IsChecked="{Binding MonitoringEnabled, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,6" />
-        <TextBlock Text="При отключении мониторинга новые запросы статистики прекращаются, а last_5s остаётся последним полученным значением. После повторного включения опрос возобновится." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="20,0,0,12" />
+        <CheckBox Content="Мониторинг hashrate и телеметрии" IsChecked="{Binding MonitoringEnabled, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,6" />
+        <TextBlock Text="Hashrate обновляется каждые 10 секунд. RPM вентиляторов, хешрейт плат и Max chip temperature опрашиваются отдельно в фоне, по ротации примерно раз в минуту на ASIC; не более 2 устройств одновременно. Если предыдущая sensor-очередь не завершилась, следующая пропускается; на большом парке интервал может увеличиться. При отключении мониторинга остаются последние значения." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="20,0,0,12" />
         <TextBlock Text="Число параллельных запросов, тайм-аут, фильтр, режим мониторинга и список диапазонов сканирования сохраняются локально на этом компьютере. Учётные данные не сохраняются." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
       </StackPanel>
     </TabItem>

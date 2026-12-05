@@ -110,6 +110,16 @@ public sealed record PoolStatus(string Url, string Worker);
 /// <summary>Обновляемые значения скорости майнинга из Braiins GetMinerStats.</summary>
 public sealed record MinerLiveMetrics(double? HashrateThs, double? RealtimeHashrateThs, double? ApproximatePowerWatts);
 
+/// <summary>Редко опрашиваемые фактические сенсоры hashboard и вентиляторов.</summary>
+public sealed record MinerLiveTelemetry(
+    IReadOnlyList<FanTelemetry>? FansTelemetry,
+    int? WorkingFanCount,
+    int? TotalFanCount,
+    IReadOnlyList<HashboardTelemetry>? HashboardsTelemetry,
+    int? WorkingHashboardCount,
+    int? TotalHashboardCount,
+    double? HottestHashboardMaxChipTemperatureC);
+
 /// <summary>Пул с пользовательским ярлыком роли; роль — настройка приложения, не поле Public API.</summary>
 public sealed record PoolEndpoint(string Label, string Url, string Worker, string Password);
 
