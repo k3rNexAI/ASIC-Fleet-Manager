@@ -98,21 +98,37 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             BraiinsMetricsParser.ReadApproximatePowerWatts(statistics?.RootElement));
     }
 
-    public async Task<MinerLiveTelemetry> GetLiveTelemetryAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken)
+    public async Task<MinerLiveTelemetry> GetLiveTelemetryAsync(
+        IPAddress address,
+        MinerCredentials credentials,
+        bool includeFanRpm,
+        bool includeHashboardHashrates,
+        bool includeMaxChipTemperature,
+        CancellationToken cancellationToken)
     {
+        var includeHashboards = includeHashboardHashrates || includeMaxChipTemperature;
+        if (!includeFanRpm && !includeHashboards)
+            return new(null, null, null, null, null, null, null);
+
         var token = await LoginAsync(address, credentials, cancellationToken);
         // Fan and board endpoints are optional and sampled sparingly by the UI. Short per-endpoint
         // timeouts keep unsupported/slow firmware from holding up the normal hashrate refresh.
-        using var coolingState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/cooling/state", token,
-            TimeSpan.FromSeconds(1), cancellationToken);
-        using var hashboardState = await TryGetJsonWithTimeoutAsync(address, "/api/v1/miner/hw/hashboards", token,
-            TimeSpan.FromSeconds(1), cancellationToken);
+        using var coolingState = includeFanRpm
+            ? await TryGetJsonWithTimeoutAsync(address, "/api/v1/cooling/state", token, TimeSpan.FromSeconds(1), cancellationToken)
+            : null;
+        using var hashboardState = includeHashboards
+            ? await TryGetJsonWithTimeoutAsync(address, "/api/v1/miner/hw/hashboards", token, TimeSpan.FromSeconds(1), cancellationToken)
+            : null;
         var fans = BraiinsTelemetryParser.ReadFanCounts(coolingState?.RootElement);
         var boards = BraiinsTelemetryParser.ReadHashboardCounts(hashboardState?.RootElement);
         return new(
-            BraiinsTelemetryParser.ReadFanTelemetry(coolingState?.RootElement), fans?.Working, fans?.Total,
-            BraiinsTelemetryParser.ReadHashboardTelemetry(hashboardState?.RootElement), boards?.Working, boards?.Total,
-            BraiinsTelemetryParser.ReadHottestHashboardMaxChipTemperature(hashboardState?.RootElement));
+            includeFanRpm ? BraiinsTelemetryParser.ReadFanTelemetry(coolingState?.RootElement) : null,
+            includeFanRpm ? fans?.Working : null,
+            includeFanRpm ? fans?.Total : null,
+            includeHashboardHashrates ? BraiinsTelemetryParser.ReadHashboardTelemetry(hashboardState?.RootElement) : null,
+            includeHashboardHashrates ? boards?.Working : null,
+            includeHashboardHashrates ? boards?.Total : null,
+            includeMaxChipTemperature ? BraiinsTelemetryParser.ReadHottestHashboardMaxChipTemperature(hashboardState?.RootElement) : null);
     }
 
     public Task<DeviceOperationResult> PauseAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken) =>

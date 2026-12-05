@@ -10,6 +10,10 @@ public sealed class ApplicationPreferences
     public int ProbeTimeoutSeconds { get; set; } = 5;
     public bool OnlySuccess { get; set; } = true;
     public bool MonitoringEnabled { get; set; } = true;
+    public bool MonitorMinerStats { get; set; } = true;
+    public bool MonitorFanRpm { get; set; } = true;
+    public bool MonitorHashboardHashrates { get; set; } = true;
+    public bool MonitorMaxChipTemperature { get; set; } = true;
     public double LowHashrateThresholdThs { get; set; } = 100;
     public List<ScanRangePreference> ScanRanges { get; set; } = [];
 }

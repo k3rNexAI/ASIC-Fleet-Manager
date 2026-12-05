@@ -33,10 +33,23 @@
           <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding LowHashrateThresholdText, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" Margin="0,10,0,0" ToolTip="Нулевой хеш выделяется отдельно; низкий хеш — больше нуля и ниже этого порога." />
         </Grid>
         <CheckBox Content="Показывать только успешно найденные майнеры" IsChecked="{Binding OnlySuccess, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,10" />
-        <CheckBox Content="Мониторинг hashrate и телеметрии" IsChecked="{Binding MonitoringEnabled, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,6" />
-        <TextBlock Text="Hashrate обновляется каждые 10 секунд. RPM вентиляторов, хешрейт плат и Max chip temperature опрашиваются отдельно в фоне, по ротации примерно раз в минуту на ASIC; не более 2 устройств одновременно. Если предыдущая sensor-очередь не завершилась, следующая пропускается; на большом парке интервал может увеличиться. При отключении мониторинга остаются последние значения." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="20,0,0,12" />
-        <TextBlock Text="Число параллельных запросов, тайм-аут, фильтр, режим мониторинга и список диапазонов сканирования сохраняются локально на этом компьютере. Учётные данные не сохраняются." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+        <TextBlock Text="Число параллельных запросов, тайм-аут, фильтр и список диапазонов сканирования сохраняются локально на этом компьютере. Учётные данные не сохраняются." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
       </StackPanel>
+    </TabItem>
+
+    <TabItem Header="Мониторинг">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="18">
+          <TextBlock Text="Параметры мониторинга" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,14" />
+          <CheckBox Content="Включить мониторинг" IsChecked="{Binding MonitoringEnabled, UpdateSourceTrigger=PropertyChanged}" FontWeight="SemiBold" Margin="0,0,0,12" />
+          <TextBlock Text="Выберите, какие метрики обновлять в фоне. Отключённые метрики перестанут опрашиваться и сохранят последнее полученное значение." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12" />
+          <CheckBox Content="Hashrate 5m, real-time hashrate и приблизительное потребление" IsChecked="{Binding MonitorMinerStats, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,8" />
+          <CheckBox Content="RPM и количество работающих вентиляторов" IsChecked="{Binding MonitorFanRpm, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,8" />
+          <CheckBox Content="Hashrate и количество работающих hashboard" IsChecked="{Binding MonitorHashboardHashrates, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,8" />
+          <CheckBox Content="Температура Max chip" IsChecked="{Binding MonitorMaxChipTemperature, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,14" />
+          <TextBlock Text="Hashrate и потребление запрашиваются каждые 10 секунд (не более 8 ASIC одновременно). Сенсорные данные обновляются отдельно: устройства опрашиваются по ротации, примерно раз в минуту на ASIC, не более 2 устройств одновременно. Если очередь не успевает завершиться, следующий опрос пропускается; на большом парке интервал может увеличиться. RPM использует endpoint cooling/state, а обе метрики hashboard — один общий endpoint; если обе отключены, этот endpoint не вызывается." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+        </StackPanel>
+      </ScrollViewer>
     </TabItem>
 
     <TabItem Header="Таблица устройств">

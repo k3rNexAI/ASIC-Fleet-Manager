@@ -392,13 +392,24 @@ Assert(settingsWindowXaml.Contains("Header=\"Сканирование\"", String
        mainViewModelSource.Contains("MaximumScanConcurrency = 512", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("ProbeTimeoutChoices", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("MonitoringEnabled", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("Header=\"Мониторинг\"", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("MonitorMinerStats", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("MonitorFanRpm", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("MonitorHashboardHashrates", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("MonitorMaxChipTemperature", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("ScanConcurrencyChoices", StringComparison.Ordinal),
-    "Параллельность должна вводиться вручную в диапазоне 1–512 вместе с параметрами скана в окне настроек.");
+    "Параллельность скана настраивается отдельно, а мониторинг имеет собственную вкладку с выбором метрик.");
 Assert(mainViewModelSource.Contains("telemetryCycle = (telemetryCycle + 1) % 6", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("rows.Where((_, index) => index % 6 == telemetryCycle)", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("new SemaphoreSlim(2, 2)", StringComparison.Ordinal) &&
-       mainViewModelSource.Contains("RefreshHardwareTelemetryAsync(telemetryRows, cancellationToken)", StringComparison.Ordinal) &&
-       apiContractSource.Contains("GetLiveTelemetryAsync", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RefreshHardwareTelemetryAsync(telemetryRows, includeFanRpm, includeHashboardHashrates, includeMaxChipTemperature, cancellationToken)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("if (MonitorMinerStats)", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("MonitorMinerStats { get; set; } = true", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("MonitorFanRpm { get; set; } = true", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("MonitorHashboardHashrates { get; set; } = true", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("MonitorMaxChipTemperature { get; set; } = true", StringComparison.Ordinal) &&
+       apiContractSource.Contains("includeHashboardHashrates", StringComparison.Ordinal) &&
+       apiClientSource.Contains("if (!includeFanRpm && !includeHashboards)", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/cooling/state", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/miner/hw/hashboards", StringComparison.Ordinal) &&
        apiClientSource.Contains("TimeSpan.FromSeconds(1), cancellationToken", StringComparison.Ordinal),
@@ -414,7 +425,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.14</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.15</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -562,7 +573,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.14 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.15 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

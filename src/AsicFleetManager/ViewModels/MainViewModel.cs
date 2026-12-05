@@ -273,6 +273,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _isScanning;
     private bool _onlySuccess = true;
     private bool _monitoringEnabled = true;
+    private bool _monitorMinerStats = true;
+    private bool _monitorFanRpm = true;
+    private bool _monitorHashboardHashrates = true;
+    private bool _monitorMaxChipTemperature = true;
     private string _activeDeviceFilter = "Online";
     private string _lowHashrateThresholdText = "100";
     private CancellationTokenSource? _liveMetricsCancellation;
@@ -459,10 +463,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new(nameof(MonitoringEnabled)));
             SaveLocalPreferences();
             Status = value
-                ? "Мониторинг метрик включён: hashrate каждые 10 с, телеметрия плат и вентиляторов — поочерёдно примерно раз в минуту."
+                ? "Мониторинг включён; обновляются выбранные метрики из Настройки → Мониторинг."
                 : "Мониторинг отключён; сохраняются последние значения hashrate, хешрейта плат, температуры и RPM.";
         }
     }
+
+    public bool MonitorMinerStats { get => _monitorMinerStats; set => SetMonitoringOption(ref _monitorMinerStats, value, nameof(MonitorMinerStats)); }
+    public bool MonitorFanRpm { get => _monitorFanRpm; set => SetMonitoringOption(ref _monitorFanRpm, value, nameof(MonitorFanRpm)); }
+    public bool MonitorHashboardHashrates { get => _monitorHashboardHashrates; set => SetMonitoringOption(ref _monitorHashboardHashrates, value, nameof(MonitorHashboardHashrates)); }
+    public bool MonitorMaxChipTemperature { get => _monitorMaxChipTemperature; set => SetMonitoringOption(ref _monitorMaxChipTemperature, value, nameof(MonitorMaxChipTemperature)); }
 
     public int ScanConcurrency
     {
@@ -555,6 +564,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _probeTimeoutSeconds = preferences.ProbeTimeoutSeconds;
         _onlySuccess = preferences.OnlySuccess;
         _monitoringEnabled = preferences.MonitoringEnabled;
+        _monitorMinerStats = preferences.MonitorMinerStats;
+        _monitorFanRpm = preferences.MonitorFanRpm;
+        _monitorHashboardHashrates = preferences.MonitorHashboardHashrates;
+        _monitorMaxChipTemperature = preferences.MonitorMaxChipTemperature;
         _lowHashrateThresholdText = preferences.LowHashrateThresholdThs.ToString("0.##", CultureInfo.CurrentCulture);
         foreach (var savedRange in preferences.ScanRanges)
             ScanRanges.Add(new ScanRangeEntry
@@ -774,6 +787,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ProbeTimeoutSeconds = ProbeTimeoutSeconds,
         OnlySuccess = OnlySuccess,
         MonitoringEnabled = MonitoringEnabled,
+        MonitorMinerStats = MonitorMinerStats,
+        MonitorFanRpm = MonitorFanRpm,
+        MonitorHashboardHashrates = MonitorHashboardHashrates,
+        MonitorMaxChipTemperature = MonitorMaxChipTemperature,
         LowHashrateThresholdThs = TryParseLowHashrateThreshold(LowHashrateThresholdText, out var threshold) ? threshold : 100,
         ScanRanges = ScanRanges.Select(range => new ScanRangePreference
         {
@@ -783,6 +800,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
             EndAddress = range.EndAddress
         }).ToList()
     });
+
+    private void SetMonitoringOption(ref bool field, bool value, string propertyName)
+    {
+        if (field == value) return;
+        field = value;
+        PropertyChanged?.Invoke(this, new(propertyName));
+        SaveLocalPreferences();
+    }
 
     private void CopyPoolsFromSelected()
     {
@@ -972,7 +997,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 {
                     telemetryCycle = (telemetryCycle + 1) % 6;
                     var telemetryRows = rows.Where((_, index) => index % 6 == telemetryCycle).ToArray();
-                    await Task.WhenAll(rows.Select(async row =>
+                    var includeFanRpm = MonitorFanRpm;
+                    var includeHashboardHashrates = MonitorHashboardHashrates;
+                    var includeMaxChipTemperature = MonitorMaxChipTemperature;
+                    if (MonitorMinerStats)
+                        await Task.WhenAll(rows.Select(async row =>
                     {
                         await concurrency.WaitAsync(cancellationToken);
                         try
@@ -996,7 +1025,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
                         }
                         finally { concurrency.Release(); }
                     }));
-                    if (telemetryRows.Length > 0) _ = RefreshHardwareTelemetryAsync(telemetryRows, cancellationToken);
+                    if (telemetryRows.Length > 0 && (includeFanRpm || includeHashboardHashrates || includeMaxChipTemperature))
+                        _ = RefreshHardwareTelemetryAsync(telemetryRows, includeFanRpm, includeHashboardHashrates, includeMaxChipTemperature, cancellationToken);
                 }
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
@@ -1015,7 +1045,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task RefreshHardwareTelemetryAsync(IReadOnlyList<DeviceRow> rows, CancellationToken cancellationToken)
+    private async Task RefreshHardwareTelemetryAsync(
+        IReadOnlyList<DeviceRow> rows,
+        bool includeFanRpm,
+        bool includeHashboardHashrates,
+        bool includeMaxChipTemperature,
+        CancellationToken cancellationToken)
     {
         if (Interlocked.Exchange(ref _hardwareTelemetryRefreshInProgress, 1) != 0) return;
         using var concurrency = new SemaphoreSlim(2, 2);
@@ -1031,10 +1066,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     if (!MonitoringEnabled) return;
                     using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                     requestTimeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(3, Math.Clamp(ProbeTimeoutSeconds, 2, 30))));
-                    var telemetry = await _api.GetLiveTelemetryAsync(row.Snapshot.Address, CurrentCredentials(), requestTimeout.Token);
+                    var telemetry = await _api.GetLiveTelemetryAsync(row.Snapshot.Address, CurrentCredentials(),
+                        includeFanRpm, includeHashboardHashrates, includeMaxChipTemperature, requestTimeout.Token);
                     await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                     {
-                        if (MonitoringEnabled) row.UpdateLiveTelemetry(telemetry);
+                        if (!MonitoringEnabled) return;
+                        row.UpdateLiveTelemetry(new MinerLiveTelemetry(
+                            MonitorFanRpm ? telemetry.FansTelemetry : null,
+                            MonitorFanRpm ? telemetry.WorkingFanCount : null,
+                            MonitorFanRpm ? telemetry.TotalFanCount : null,
+                            MonitorHashboardHashrates ? telemetry.HashboardsTelemetry : null,
+                            MonitorHashboardHashrates ? telemetry.WorkingHashboardCount : null,
+                            MonitorHashboardHashrates ? telemetry.TotalHashboardCount : null,
+                            MonitorMaxChipTemperature ? telemetry.HottestHashboardMaxChipTemperatureC : null));
                     });
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
