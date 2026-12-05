@@ -7,6 +7,11 @@ namespace AsicFleetManager.Core.Services;
 /// <summary>Read-only configured target and fan state from Braiins Public REST API responses.</summary>
 public static class BraiinsTelemetryParser
 {
+    /// <summary>Low-hash classification excludes zero and unknown rates; those remain separate cases.</summary>
+    public static bool IsBelowPositiveHashrateThreshold(double? rateThs, double thresholdThs) =>
+        double.IsFinite(thresholdThs) && thresholdThs >= 0 && rateThs is { } rate &&
+        double.IsFinite(rate) && rate > 0 && rate < thresholdThs;
+
     public static (double? PowerWatts, double? HashrateThs) ReadConfiguredTarget(JsonElement? document, JsonElement? performanceMode = null)
     {
         if (document is { ValueKind: JsonValueKind.Object } root &&
@@ -81,6 +86,65 @@ public static class BraiinsTelemetryParser
             if (TryGetProperty(fan, out var rpm, "rpm") && TryReadDouble(rpm, out var value) && value > 0) working++;
         }
         return (working, total);
+    }
+
+    /// <summary>Reads actual fan RPM values; missing RPM remains unknown instead of becoming zero.</summary>
+    public static IReadOnlyList<FanTelemetry>? ReadFanTelemetry(JsonElement? document)
+    {
+        if (document is not { ValueKind: JsonValueKind.Object } root ||
+            !TryGetProperty(root, out var fans, "fans") || fans.ValueKind != JsonValueKind.Array) return null;
+
+        var result = new List<FanTelemetry>();
+        foreach (var fan in fans.EnumerateArray())
+        {
+            if (fan.ValueKind != JsonValueKind.Object) continue;
+            int? position = TryGetProperty(fan, out var positionElement, "position") &&
+                            TryReadDouble(positionElement, out var positionValue) && double.IsFinite(positionValue) &&
+                            positionValue is >= 0 and <= int.MaxValue ? (int)positionValue : null;
+            int? rpm = TryGetProperty(fan, out var rpmElement, "rpm") &&
+                       TryReadDouble(rpmElement, out var rpmValue) && double.IsFinite(rpmValue) &&
+                       rpmValue is >= 0 and <= int.MaxValue ? (int)rpmValue : null;
+            result.Add(new FanTelemetry(position, rpm));
+        }
+        return result;
+    }
+
+    /// <summary>Reads per-board hashrate and highest-chip temperature from the public hashboard endpoint.</summary>
+    public static IReadOnlyList<HashboardTelemetry>? ReadHashboardTelemetry(JsonElement? document)
+    {
+        if (document is not { ValueKind: JsonValueKind.Object } root ||
+            !TryGetProperty(root, out var boards, "hashboards") || boards.ValueKind != JsonValueKind.Array) return null;
+
+        var result = new List<HashboardTelemetry>();
+        var index = 0;
+        foreach (var board in boards.EnumerateArray())
+        {
+            if (board.ValueKind != JsonValueKind.Object) continue;
+            index++;
+            double? hashrate = TryGetProperty(board, out var stats, "stats") &&
+                               TryGetProperty(stats, out var realHashrate, "real_hashrate", "realHashrate")
+                ? BraiinsMetricsParser.ReadHashrateFromRealHashrate(realHashrate)
+                : null;
+            double? maxChipTemp = TryGetProperty(board, out var highestChip, "highest_chip_temp", "highestChipTemp") &&
+                                  TryGetProperty(highestChip, out var temperature, "temperature") &&
+                                  TryGetProperty(temperature, out var degreeC, "degree_c", "degreeC") &&
+                                  TryReadDouble(degreeC, out var temperatureValue) && double.IsFinite(temperatureValue)
+                ? temperatureValue
+                : null;
+            var id = TryGetProperty(board, out var idElement, "id") && !string.IsNullOrWhiteSpace(idElement.ToString())
+                ? idElement.ToString()
+                : index.ToString(CultureInfo.InvariantCulture);
+            result.Add(new HashboardTelemetry(id, hashrate, maxChipTemp));
+        }
+        return result;
+    }
+
+    /// <summary>Returns the hottest board-level highest-chip measurement, not the whole-miner sensor.</summary>
+    public static double? ReadHottestHashboardMaxChipTemperature(JsonElement? document)
+    {
+        var temperatures = ReadHashboardTelemetry(document)?.Where(board => board.MaxChipTemperatureC is not null)
+            .Select(board => board.MaxChipTemperatureC!.Value).ToArray();
+        return temperatures is { Length: > 0 } ? temperatures.Max() : null;
     }
 
     /// <summary>

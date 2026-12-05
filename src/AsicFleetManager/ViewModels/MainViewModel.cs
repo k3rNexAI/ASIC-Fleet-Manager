@@ -41,6 +41,16 @@ public sealed class DeviceRow : INotifyPropertyChanged
     public double? TargetSortValue => Snapshot.TargetPowerWatts ?? Snapshot.TargetHashrateThs;
     public double? ApproximatePowerWatts => _approximatePowerWatts;
     public int? WorkingFanCount => Snapshot.WorkingFanCount;
+    public int? WorkingHashboardCount => Snapshot.WorkingHashboardCount;
+    public string HashboardCounts => Snapshot.WorkingHashboardCount is { } workingBoards && Snapshot.TotalHashboardCount is { } totalBoards
+        ? $"{workingBoards}/{totalBoards}" : "—";
+    public string FanRpmReadings => Snapshot.FansTelemetry.Count == 0 ? "—" : string.Join(" · ", Snapshot.FansTelemetry
+        .Select((fan, index) => $"F{fan.Position ?? index + 1}: {(fan.Rpm is { } rpm ? rpm.ToString("N0", CultureInfo.CurrentCulture) : "—")}"));
+    public string HashboardHashrates => Snapshot.HashboardsTelemetry.Count == 0 ? "—" : string.Join(" · ", Snapshot.HashboardsTelemetry
+        .Select(board => $"{board.Id}: {(board.HashrateThs is { } rate ? rate.ToString($"N{_hashrateDecimals}", CultureInfo.CurrentCulture) : "—")}"));
+    public string HottestBoardMaxChipTemperature => Snapshot.HottestHashboardMaxChipTemperatureC is { } temperature
+        ? $"{temperature.ToString("N1", CultureInfo.CurrentCulture)} °C" : "—";
+    public double? HottestBoardMaxChipTemperatureC => Snapshot.HottestHashboardMaxChipTemperatureC;
     public string CoolingModeText => Snapshot.ConfiguredCoolingMode?.ToString() ?? "—";
     public string FansOnPause => Snapshot.ConfiguredPauseMode switch
     {
@@ -214,6 +224,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _onlySuccess = true;
     private bool _monitoringEnabled = true;
     private string _activeDeviceFilter = "Online";
+    private string _lowHashrateThresholdText = "100";
     private CancellationTokenSource? _liveMetricsCancellation;
 
     public ObservableCollection<ScanRangeEntry> ScanRanges { get; } = [];
@@ -322,6 +333,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int NormalSelectedCount => _gridSelection.Count(row => row.Snapshot.Error is null && row.Snapshot.CurrentTuner == TunerType.Normal);
     public bool HasNormalSelectedDevices => NormalSelectedCount > 0;
     public int HashboardZeroCount => CountHashboards(0);
+    public int ZeroHashrateCount => Devices.Count(row => row.Snapshot.Error is null && row.Snapshot.HashrateThs == 0);
+    public int LowHashrateCount => Devices.Count(IsLowHashrate);
+    public string LowHashrateThresholdText
+    {
+        get => _lowHashrateThresholdText;
+        set
+        {
+            if (_lowHashrateThresholdText == value) return;
+            _lowHashrateThresholdText = value;
+            PropertyChanged?.Invoke(this, new(nameof(LowHashrateThresholdText)));
+            DeviceView.Refresh();
+            NotifyDeviceFilterCounts();
+            if (TryParseLowHashrateThreshold(value, out _)) SaveLocalPreferences();
+        }
+    }
     public int HashboardOneOfThreeCount => CountHashboards(1);
     public int HashboardTwoOfThreeCount => CountHashboards(2);
     public int HashboardThreeOfThreeCount => CountHashboards(3);
@@ -478,6 +504,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _probeTimeoutSeconds = preferences.ProbeTimeoutSeconds;
         _onlySuccess = preferences.OnlySuccess;
         _monitoringEnabled = preferences.MonitoringEnabled;
+        _lowHashrateThresholdText = preferences.LowHashrateThresholdThs.ToString("0.##", CultureInfo.CurrentCulture);
         foreach (var savedRange in preferences.ScanRanges)
             ScanRanges.Add(new ScanRangeEntry
             {
@@ -515,7 +542,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void SetDeviceFilter(string filter)
     {
-        ActiveDeviceFilter = filter is "Online" or "Selected" or "Hashboards:0" or "Hashboards:1" or "Hashboards:2" or "Hashboards:3" or
+        ActiveDeviceFilter = filter is "Online" or "Selected" or "ZeroHash" or "LowHash" or "Hashboards:0" or "Hashboards:1" or "Hashboards:2" or "Hashboards:3" or
             "Fans:1" or "Fans:2" or "Fans:3" or "Fans:4" ? filter : "Online";
     }
 
@@ -527,6 +554,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             "Online" => isOnline,
             "Selected" => _gridSelection.Contains(row),
+            "ZeroHash" => row.Snapshot.HashrateThs == 0,
+            "LowHash" => IsLowHashrate(row),
             "Hashboards:0" => HasHashboardCount(row, 0),
             "Hashboards:1" => HasHashboardCount(row, 1),
             "Hashboards:2" => HasHashboardCount(row, 2),
@@ -543,6 +572,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int CountHashboards(int count) => Devices.Count(row => HasHashboardCount(row, count));
     private int CountFans(int count) => Devices.Count(row => HasFanCount(row, count));
 
+    private bool IsLowHashrate(DeviceRow row) => row.Snapshot.Error is null &&
+        TryParseLowHashrateThreshold(LowHashrateThresholdText, out var threshold) &&
+        BraiinsTelemetryParser.IsBelowPositiveHashrateThreshold(row.Snapshot.HashrateThs, threshold);
+
+    private static bool TryParseLowHashrateThreshold(string text, out double threshold) =>
+        (double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out threshold) ||
+         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out threshold)) &&
+        double.IsFinite(threshold) && threshold >= 0;
+
     private static bool HasHashboardCount(DeviceRow row, int count) =>
         row.Snapshot.Error is null && row.Snapshot.TotalHashboardCount == 3 && row.Snapshot.WorkingHashboardCount == count;
 
@@ -554,7 +592,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var propertyName in new[]
         {
             nameof(HashboardZeroCount), nameof(HashboardOneOfThreeCount), nameof(HashboardTwoOfThreeCount), nameof(HashboardThreeOfThreeCount),
-            nameof(FanOneOfFourCount), nameof(FanTwoOfFourCount), nameof(FanThreeOfFourCount), nameof(FanFourOfFourCount)
+            nameof(FanOneOfFourCount), nameof(FanTwoOfFourCount), nameof(FanThreeOfFourCount), nameof(FanFourOfFourCount),
+            nameof(ZeroHashrateCount), nameof(LowHashrateCount)
         })
             PropertyChanged?.Invoke(this, new(propertyName));
     }
@@ -684,6 +723,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ProbeTimeoutSeconds = ProbeTimeoutSeconds,
         OnlySuccess = OnlySuccess,
         MonitoringEnabled = MonitoringEnabled,
+        LowHashrateThresholdThs = TryParseLowHashrateThreshold(LowHashrateThresholdText, out var threshold) ? threshold : 100,
         ScanRanges = ScanRanges.Select(range => new ScanRangePreference
         {
             IsEnabled = range.IsEnabled,

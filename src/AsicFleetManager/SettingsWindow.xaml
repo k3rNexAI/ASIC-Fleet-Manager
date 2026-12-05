@@ -24,11 +24,13 @@
         <TextBlock Text="Параметры сканирования" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,14" />
         <Grid Margin="0,0,0,12">
           <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <TextBlock Text="Одновременно сканировать ASIC (1–512)" VerticalAlignment="Center" Margin="0,0,8,10" />
           <TextBox Grid.Column="1" Text="{Binding ScanConcurrency, UpdateSourceTrigger=PropertyChanged}" Width="120" MaxLength="3" HorizontalAlignment="Left" Margin="0,0,0,10" ToolTip="Введите число одновременных запросов от 1 до 512" />
           <TextBlock Grid.Row="1" Text="Тайм-аут ответа, секунд" VerticalAlignment="Center" Margin="0,0,8,0" />
           <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ProbeTimeoutChoices, Mode=OneWay}" SelectedItem="{Binding ProbeTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" />
+          <TextBlock Grid.Row="2" Text="Порог низкого хешрейта, TH/s" VerticalAlignment="Center" Margin="0,10,8,0" />
+          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding LowHashrateThresholdText, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" Margin="0,10,0,0" ToolTip="Нулевой хеш выделяется отдельно; низкий хеш — больше нуля и ниже этого порога." />
         </Grid>
         <CheckBox Content="Показывать только успешно найденные майнеры" IsChecked="{Binding OnlySuccess, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,10" />
         <CheckBox Content="Мониторинг real-time hashrate" IsChecked="{Binding MonitoringEnabled, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,6" />
@@ -54,6 +56,10 @@
             <CheckBox Content="Target" IsChecked="{Binding TableSettings.ShowTarget, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Потребление (прибл.)" IsChecked="{Binding TableSettings.ShowApproximatePower, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Вентиляторы" IsChecked="{Binding TableSettings.ShowFans, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+            <CheckBox Content="Рабочие hashboard" IsChecked="{Binding TableSettings.ShowHashboards, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+            <CheckBox Content="RPM вентиляторов" IsChecked="{Binding TableSettings.ShowFanRpm, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+            <CheckBox Content="Hashrate по hashboard" IsChecked="{Binding TableSettings.ShowHashboardHashrates, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
+            <CheckBox Content="Макс. чип, °C" IsChecked="{Binding TableSettings.ShowMaxChipTemperature, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Elapsed" IsChecked="{Binding TableSettings.ShowElapsed, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
             <CheckBox Content="Результат операции" IsChecked="{Binding TableSettings.ShowOperation, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
           </UniformGrid>

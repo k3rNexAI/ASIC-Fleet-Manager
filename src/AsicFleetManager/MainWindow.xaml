@@ -114,12 +114,18 @@
 
       <Grid Grid.Column="1" Margin="5,0,0,0">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <UniformGrid Grid.Row="0" Columns="10" Rows="1" Margin="0,0,0,3">
+        <UniformGrid Grid.Row="0" Columns="12" Rows="1" Margin="0,0,0,3">
           <Button x:Name="FilterOnlineButton" Tag="Online" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Только ASIC, ответившие на сканирование">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Онлайн"/><TextBlock Text="{Binding OnlineCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
           </Button>
           <Button x:Name="FilterSelectedButton" Tag="Selected" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Показать именно выбранные строки таблицы">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Выбрано"/><TextBlock Text="{Binding SelectedCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
+          </Button>
+          <Button x:Name="FilterZeroHashButton" Tag="ZeroHash" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Суммарный hashrate 5m равен нулю">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="0 TH/s"/><TextBlock Text="{Binding ZeroHashrateCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
+          </Button>
+          <Button x:Name="FilterLowHashButton" Tag="LowHash" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Суммарный hashrate 5m больше нуля и ниже заданного порога">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="Низкий"/><TextBlock Text="{Binding LowHashrateCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
           </Button>
           <Button x:Name="FilterHashboardZeroButton" Tag="Hashboards:0" Click="DeviceFilterButton_OnClick" Style="{StaticResource DeviceFilterButtonStyle}" ToolTip="Нулевой хеш на всех 3 hashboard">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><TextBlock Text="0/3"/><TextBlock Text="{Binding HashboardZeroCount, Mode=OneWay}" FontWeight="Bold" Margin="3,0,0,0"/></StackPanel>
@@ -339,6 +345,10 @@
         <DataGridTextColumn Header="Target" SortMemberPath="TargetSortValue" Binding="{Binding Target, Mode=OneWay}" Width="115" />
         <DataGridTextColumn Header="Потребление (≈ W)" SortMemberPath="ApproximatePowerWatts" Binding="{Binding ApproximatePower, Mode=OneWay}" Width="145" />
         <DataGridTextColumn Header="Fans (работают/всего)" SortMemberPath="WorkingFanCount" Binding="{Binding Fans, Mode=OneWay}" Width="145" />
+        <DataGridTextColumn Header="Hashboards (работают/всего)" SortMemberPath="WorkingHashboardCount" Binding="{Binding HashboardCounts, Mode=OneWay}" Width="175" />
+        <DataGridTextColumn Header="Fan RPM" SortMemberPath="FanRpmReadings" Binding="{Binding FanRpmReadings, Mode=OneWay}" Width="230" />
+        <DataGridTextColumn Header="Hashrate / board (TH/s)" SortMemberPath="HashboardHashrates" Binding="{Binding HashboardHashrates, Mode=OneWay}" Width="260" />
+        <DataGridTextColumn Header="Макс. чип (°C)" SortMemberPath="HottestBoardMaxChipTemperatureC" Binding="{Binding HottestBoardMaxChipTemperature, Mode=OneWay}" Width="130" />
         <DataGridTextColumn Header="Elapsed" SortMemberPath="ElapsedSeconds" Binding="{Binding Elapsed, Mode=OneWay}" Width="120" />
         <DataGridTextColumn Header="Operation / Result" SortMemberPath="Operation" Binding="{Binding Operation, Mode=OneWay}" Width="180" />
       </DataGrid.Columns>

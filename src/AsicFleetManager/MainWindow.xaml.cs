@@ -30,6 +30,8 @@ public partial class MainWindow : Window
         {
             ["Online"] = FilterOnlineButton,
             ["Selected"] = FilterSelectedButton,
+            ["ZeroHash"] = FilterZeroHashButton,
+            ["LowHash"] = FilterLowHashButton,
             ["Hashboards:0"] = FilterHashboardZeroButton,
             ["Hashboards:1"] = FilterHashboardOneButton,
             ["Hashboards:2"] = FilterHashboardTwoButton,
@@ -163,6 +165,10 @@ public partial class MainWindow : Window
                 nameof(DeviceRow.TargetSortValue) => _viewModel.TableSettings.ShowTarget,
                 nameof(DeviceRow.ApproximatePowerWatts) => _viewModel.TableSettings.ShowApproximatePower,
                 nameof(DeviceRow.WorkingFanCount) => _viewModel.TableSettings.ShowFans,
+                nameof(DeviceRow.WorkingHashboardCount) => _viewModel.TableSettings.ShowHashboards,
+                nameof(DeviceRow.FanRpmReadings) => _viewModel.TableSettings.ShowFanRpm,
+                nameof(DeviceRow.HashboardHashrates) => _viewModel.TableSettings.ShowHashboardHashrates,
+                nameof(DeviceRow.HottestBoardMaxChipTemperatureC) => _viewModel.TableSettings.ShowMaxChipTemperature,
                 nameof(DeviceRow.ElapsedSeconds) => _viewModel.TableSettings.ShowElapsed,
                 nameof(DeviceRow.Operation) => _viewModel.TableSettings.ShowOperation,
                 _ when column.SortMemberPath?.StartsWith("PoolUrl:", StringComparison.Ordinal) == true ||
@@ -270,6 +276,10 @@ public partial class MainWindow : Window
             }
             if (field == nameof(DeviceRow.ApproximatePowerWatts)) return CompareNullable(left.ApproximatePowerWatts, right.ApproximatePowerWatts);
             if (field == nameof(DeviceRow.WorkingFanCount)) return CompareNullable(left.WorkingFanCount, right.WorkingFanCount);
+            if (field == nameof(DeviceRow.WorkingHashboardCount)) return CompareNullable(left.Snapshot.WorkingHashboardCount, right.Snapshot.WorkingHashboardCount);
+            if (field == nameof(DeviceRow.HottestBoardMaxChipTemperatureC)) return CompareNullable(left.HottestBoardMaxChipTemperatureC, right.HottestBoardMaxChipTemperatureC);
+            if (field == nameof(DeviceRow.FanRpmReadings)) return CompareText(left.FanRpmReadings, right.FanRpmReadings);
+            if (field == nameof(DeviceRow.HashboardHashrates)) return CompareText(left.HashboardHashrates, right.HashboardHashrates);
             if (field == nameof(DeviceRow.RealtimeHashrateThs)) return CompareNullable(left.RealtimeHashrateThs, right.RealtimeHashrateThs);
             if (field == nameof(DeviceRow.ElapsedSeconds)) return CompareNullable(left.Snapshot.ElapsedSeconds, right.Snapshot.ElapsedSeconds);
             if (field == nameof(DeviceRow.Status)) return CompareText(left.Status, right.Status);

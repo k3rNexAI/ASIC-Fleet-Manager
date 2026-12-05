@@ -74,6 +74,9 @@ public sealed record MinerSnapshot
     public int? TotalHashboardCount { get; init; }
     public int? WorkingFanCount { get; init; }
     public int? TotalFanCount { get; init; }
+    public IReadOnlyList<FanTelemetry> FansTelemetry { get; init; } = [];
+    public IReadOnlyList<HashboardTelemetry> HashboardsTelemetry { get; init; } = [];
+    public double? HottestHashboardMaxChipTemperatureC { get; init; }
     public CoolingMode? ConfiguredCoolingMode { get; init; }
     public CoolingPauseMode? ConfiguredPauseMode { get; init; }
     public double? ConfiguredPauseFanSpeedRatio { get; init; }
@@ -94,6 +97,12 @@ public sealed record MinerSnapshot
                (major > 26 || (major == 26 && minor >= 11));
     }
 }
+
+/// <summary>Фактическое состояние одного вентилятора; RPM отсутствует, если API не вернул метрику.</summary>
+public sealed record FanTelemetry(int? Position, int? Rpm);
+
+/// <summary>Фактическая статистика одной hashboard из Braiins Public REST API.</summary>
+public sealed record HashboardTelemetry(string Id, double? HashrateThs, double? MaxChipTemperatureC);
 
 /// <summary>Непривилегированное представление пула из status read model; пароль API не возвращает.</summary>
 public sealed record PoolStatus(string Url, string Worker);

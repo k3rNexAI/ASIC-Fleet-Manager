@@ -18,6 +18,10 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
     private bool _showTarget = true;
     private bool _showApproximatePower = true;
     private bool _showFans = true;
+    private bool _showHashboards = true;
+    private bool _showFanRpm = true;
+    private bool _showHashboardHashrates = true;
+    private bool _showMaxChipTemperature = true;
     private bool _showElapsed = true;
     // These flags preserve settings from versions that only offered global pool/worker switches.
     private bool _showPoolUrls = true;
@@ -41,6 +45,10 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
     public bool ShowTarget { get => _showTarget; set => Set(ref _showTarget, value); }
     public bool ShowApproximatePower { get => _showApproximatePower; set => Set(ref _showApproximatePower, value); }
     public bool ShowFans { get => _showFans; set => Set(ref _showFans, value); }
+    public bool ShowHashboards { get => _showHashboards; set => Set(ref _showHashboards, value); }
+    public bool ShowFanRpm { get => _showFanRpm; set => Set(ref _showFanRpm, value); }
+    public bool ShowHashboardHashrates { get => _showHashboardHashrates; set => Set(ref _showHashboardHashrates, value); }
+    public bool ShowMaxChipTemperature { get => _showMaxChipTemperature; set => Set(ref _showMaxChipTemperature, value); }
     public bool ShowElapsed { get => _showElapsed; set => Set(ref _showElapsed, value); }
     public bool ShowPoolUrls { get => _showPoolUrls; set => Set(ref _showPoolUrls, value); }
     public bool ShowPoolWorkers { get => _showPoolWorkers; set => Set(ref _showPoolWorkers, value); }

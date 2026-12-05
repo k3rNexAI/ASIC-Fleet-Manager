@@ -157,6 +157,11 @@ Assert(fanCounts is { Working: 2, Total: 3 },
     "Only fans reporting RPM greater than zero are counted as running.");
 Assert(BraiinsTelemetryParser.ReadFanCounts(JsonDocument.Parse("{}").RootElement) is null,
     "Unavailable cooling state must remain distinct from a zero-fan response.");
+var fanTelemetry = BraiinsTelemetryParser.ReadFanTelemetry(coolingDocument.RootElement);
+Assert(fanTelemetry is { Count: 3 } && fanTelemetry[0] == new FanTelemetry(1, 3000) && fanTelemetry[1] == new FanTelemetry(2, 0),
+    "Fan telemetry must preserve positions and actual RPM including an explicit zero.");
+Assert(BraiinsTelemetryParser.ReadFanTelemetry(JsonDocument.Parse("{\"fans\":[{\"position\":1}]}").RootElement) is { Count: 1 } missingRpmFans && missingRpmFans[0].Rpm is null,
+    "A missing fan RPM must remain unknown rather than being invented as zero.");
 const string coolingModeConfigJson = """{"temperature":{"mode":{"auto":{"pause_mode":{"mode":{"manual":{"pause_cooldown_fan_speed_ratio":0.35}}}}}}}""";
 using var coolingModeConfigDocument = JsonDocument.Parse(coolingModeConfigJson);
 var coolingConfig = BraiinsTelemetryParser.ReadCoolingConfiguration(coolingModeConfigDocument.RootElement);
@@ -198,6 +203,18 @@ Assert(BraiinsTelemetryParser.ReadHashboardCounts(JsonDocument.Parse("{}").RootE
     "Unavailable hashboard telemetry must not be misclassified as zero hash.");
 Assert(BraiinsTelemetryParser.ReadHashboardCounts(JsonDocument.Parse("""{"hashboards":[{"stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":0}}}},{"stats":{}}]}""").RootElement) is null,
     "Incomplete per-board telemetry must remain unknown rather than counting the ASIC as zero hash.");
+const string boardReadingsJson = """{"hashboards":[{"id":"A","stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":12500}}},"highest_chip_temp":{"temperature":{"degree_c":91.5}}},{"id":"B","stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":0}}},"highest_chip_temp":{"temperature":{"degree_c":97.25}}},{"id":"C","stats":{"real_hashrate":{"last_5m":{"gigahash_per_second":20000}}}}]}""";
+using var boardReadingsDocument = JsonDocument.Parse(boardReadingsJson);
+var boardTelemetry = BraiinsTelemetryParser.ReadHashboardTelemetry(boardReadingsDocument.RootElement);
+Assert(boardTelemetry is { Count: 3 } && boardTelemetry[0] == new HashboardTelemetry("A", 12.5, 91.5) &&
+       boardTelemetry[1].HashrateThs == 0 && boardTelemetry[2].MaxChipTemperatureC is null,
+    "Per-board hashrate must convert GH/s to TH/s and missing max-chip temperature stays unknown.");
+Assert(BraiinsTelemetryParser.ReadHottestHashboardMaxChipTemperature(boardReadingsDocument.RootElement) == 97.25 &&
+       BraiinsTelemetryParser.ReadHottestHashboardMaxChipTemperature(JsonDocument.Parse("{}").RootElement) is null,
+    "The displayed max-chip temperature must be the hottest hashboard highest_chip_temp, or unknown when absent.");
+Assert(BraiinsTelemetryParser.IsBelowPositiveHashrateThreshold(99.9, 100) && !BraiinsTelemetryParser.IsBelowPositiveHashrateThreshold(100, 100) &&
+       !BraiinsTelemetryParser.IsBelowPositiveHashrateThreshold(0, 100) && !BraiinsTelemetryParser.IsBelowPositiveHashrateThreshold(null, 100),
+    "Low hash filter must include only positive 5m rates below threshold; zero has a separate filter.");
 const string camelCaseStatsJson = """{"minerStats":{"realHashrate":{"last5s":{"gigahashPerSecond":1000},"last_5m":{"gigahash_per_second":2000}}}}""";
 using var camelCaseStatsDocument = JsonDocument.Parse(camelCaseStatsJson);
 Assert(BraiinsMetricsParser.ReadHashrateThs(camelCaseStatsDocument.RootElement) == 2 &&
@@ -340,13 +357,17 @@ Assert(mainWindowXaml.Contains("− Удалить", StringComparison.Ordinal) &
 Assert(mainWindowXaml.Contains("TabStripPlacement=\"Left\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("<Setter Property=\"Width\" Value=\"106\" />", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("<Setter Property=\"Height\" Value=\"34\" />", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("Columns=\"10\" Rows=\"1\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Columns=\"12\" Rows=\"1\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("FilterOnlineButton", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("FilterSelectedButton", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("FilterHashboardZeroButton", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("FilterHashboardThreeButton", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("FilterFanOneButton", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("FilterFanFourButton", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("FilterZeroHashButton", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("FilterLowHashButton", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("\"ZeroHash\"", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("\"LowHash\"", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("FilterAllButton", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("FilterErrorsButton", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("DeviceFilterButton_OnClick", StringComparison.Ordinal) &&
@@ -384,7 +405,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.12</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.13</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -438,6 +459,10 @@ Assert(settingsWindowXaml.Contains("Header=\"Таблица устройств\"
        settingsWindowXaml.Contains("TableSettings.ShowTarget", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("TableSettings.ShowApproximatePower", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("TableSettings.ShowFans", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableSettings.ShowHashboards", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableSettings.ShowFanRpm", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableSettings.ShowHashboardHashrates", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("TableSettings.ShowMaxChipTemperature", StringComparison.Ordinal) &&
        preferencesSource.Contains("ShowTarget", StringComparison.Ordinal) &&
        preferencesSource.Contains("ShowApproximatePower", StringComparison.Ordinal) &&
        preferencesSource.Contains("ShowFans", StringComparison.Ordinal) &&
@@ -528,7 +553,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.12 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.13 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

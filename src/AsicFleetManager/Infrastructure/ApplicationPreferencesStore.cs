@@ -10,6 +10,7 @@ public sealed class ApplicationPreferences
     public int ProbeTimeoutSeconds { get; set; } = 5;
     public bool OnlySuccess { get; set; } = true;
     public bool MonitoringEnabled { get; set; } = true;
+    public double LowHashrateThresholdThs { get; set; } = 100;
     public List<ScanRangePreference> ScanRanges { get; set; } = [];
 }
 
@@ -40,6 +41,8 @@ public static class ApplicationPreferencesStore
                               ?? new ApplicationPreferences();
             if (preferences.ScanConcurrency is < 1 or > 512) preferences.ScanConcurrency = 64;
             if (preferences.ProbeTimeoutSeconds is not (3 or 5 or 7 or 10 or 15)) preferences.ProbeTimeoutSeconds = 5;
+            if (!double.IsFinite(preferences.LowHashrateThresholdThs) || preferences.LowHashrateThresholdThs is < 0 or > 100000)
+                preferences.LowHashrateThresholdThs = 100;
             preferences.ScanRanges ??= [];
             return preferences;
         }

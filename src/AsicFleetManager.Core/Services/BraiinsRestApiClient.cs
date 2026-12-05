@@ -51,8 +51,10 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             target = BraiinsTelemetryParser.ReadConfiguredTarget(configuration?.RootElement, performanceMode?.RootElement);
         }
         var fans = BraiinsTelemetryParser.ReadFanCounts(coolingState?.RootElement);
+        var fanTelemetry = BraiinsTelemetryParser.ReadFanTelemetry(coolingState?.RootElement);
         var cooling = BraiinsTelemetryParser.ReadCoolingConfiguration(configuration?.RootElement, coolingState?.RootElement);
         var hashboards = BraiinsTelemetryParser.ReadHashboardCounts(hashboardState?.RootElement);
+        var hashboardTelemetry = BraiinsTelemetryParser.ReadHashboardTelemetry(hashboardState?.RootElement);
 
         return new MinerSnapshot
         {
@@ -71,8 +73,11 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             ApproximatePowerWatts = BraiinsMetricsParser.ReadApproximatePowerWatts(statistics?.RootElement),
             WorkingHashboardCount = hashboards?.Working,
             TotalHashboardCount = hashboards?.Total,
+            HashboardsTelemetry = hashboardTelemetry ?? [],
+            HottestHashboardMaxChipTemperatureC = BraiinsTelemetryParser.ReadHottestHashboardMaxChipTemperature(hashboardState?.RootElement),
             WorkingFanCount = fans?.Working,
             TotalFanCount = fans?.Total,
+            FansTelemetry = fanTelemetry ?? [],
             ConfiguredCoolingMode = cooling.CoolingMode,
             ConfiguredPauseMode = cooling.PauseMode,
             ConfiguredPauseFanSpeedRatio = cooling.PauseFanSpeedRatio,

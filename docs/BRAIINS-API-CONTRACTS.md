@@ -23,10 +23,21 @@ REST OpenAPI подтверждает `PUT /api/v1/cooling/mode`. Тело за�
 - Перезагрузка самого устройства: `PUT /api/v1/actions/reboot`, успешный ответ — HTTP `204 No Content`. Успешный HTTP-статус означает принятие команды, но не подтверждает завершение загрузки устройства. Endpoint `PUT /api/v1/actions/restart` не является заменой: он перезапускает mining-процесс, а не сам ASIC.
 - Массовые команды доступны выбранным online устройствам, выполняются через очередь максимум из четырёх ASIC и требуют предпросмотр/подтверждение. Токен заново получается через `POST /api/v1/auth/login` для каждого ASIC; секреты не сохраняются.
 
+## Телеметрия вентиляторов и hashboard
+
+`GET /api/v1/cooling/state` возвращает массив `fans`; у элемента документированы `position` и `rpm`, где `rpm` — фактические обороты в минуту, а `target_speed_ratio` — отдельная целевая/PWM-доля. Таблица показывает фактические RPM отдельно по вентиляторам. Отсутствующий `rpm` остаётся `—`, а явное `0` не подменяется неизвестным значением. Число работающих вентиляторов по-прежнему определяется как RPM > 0.
+
+`GET /api/v1/miner/hw/hashboards` возвращает `hashboards[].stats.real_hashrate` и `hashboards[].highest_chip_temp`. Hashboard `real_hashrate.last_5m.gigahash_per_second` переводится в TH/s делением на 1000. Для колонки температуры используется строго `highest_chip_temp.temperature.degree_c`: приложение берёт наибольшее валидное значение среди плат, а не общий `cooling/state.highest_temperature`. Если API не вернул компонент, его значение в UI неизвестно (`—`); неполные board metrics не превращаются в нулевые показания.
+
+Фильтр «Нулевой хеш» основан на равном нулю общем `miner_stats.real_hashrate.last_5m`; фильтр «Низкий хеш» включает только положительные значения ниже пользовательского порога в TH/s. Значение по умолчанию — 100 TH/s, сохраняется локально в `application-settings.json`, редактируется в «Настройки → Сканирование». Нулевой и неизвестный хеш исключены из фильтра низкого хеша.
+
 ## Целевые официальные источники
 
 - Braiins Public REST OpenAPI JSON (версия может меняться; при последнем чтении `latest` поле `info.version` вернуло 1.8.0): https://developer.braiins-os.com/latest/openapi.json
 - Braiins Public REST API documentation: https://developer.braiins-os.com/latest/openapi.html
+- Официальная схема hashboard stats и `highest_chip_temp`: https://raw.githubusercontent.com/braiins/bos-plus-api/main/proto/bos/v1/miner.proto
+- Официальная схема `FanState.rpm` и `position`: https://raw.githubusercontent.com/braiins/bos-plus-api/main/proto/bos/v1/cooling.proto
+- Официальные единицы `GigaHashrate` и `Temperature.degree_c`: https://raw.githubusercontent.com/braiins/bos-plus-api/main/proto/bos/v1/units.proto
 - Официальная схема Performance/DPS: https://raw.githubusercontent.com/braiins/bos-plus-api/main/proto/bos/v1/performance.proto
 - Официальная схема Cooling и PauseMode: https://raw.githubusercontent.com/braiins/bos-plus-api/main/proto/bos/v1/cooling.proto
 - Официальный Public API changelog: https://academy.braiins.com/braiins-os/papi-changelog
