@@ -313,7 +313,7 @@
     </Grid>
 
     <DataGrid x:Name="DeviceGrid" Grid.Row="2" ItemsSource="{Binding DeviceView, Mode=OneWay}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
-              HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="26" SelectionUnit="CellOrRowHeader" SelectionMode="Extended"
+              HeadersVisibility="Column" GridLinesVisibility="All" RowHeaderWidth="26" SelectionUnit="CellOrRowHeader" SelectionMode="Extended"
               SelectionChanged="DeviceGrid_OnSelectionChanged" SelectedCellsChanged="DeviceGrid_OnSelectedCellsChanged"
               MouseDoubleClick="DeviceGrid_OnMouseDoubleClick" Sorting="DeviceGrid_OnSorting" CanUserSortColumns="True" CanUserReorderColumns="True"
               ClipboardCopyMode="ExcludeHeader" ScrollViewer.HorizontalScrollBarVisibility="Visible" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"

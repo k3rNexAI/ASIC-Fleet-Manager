@@ -32,6 +32,9 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
     private int _fontSize = 12;
     private string _elapsedFormat = "Days";
     private Dictionary<string, int> _columnDisplayOrder = new(StringComparer.Ordinal);
+    private Dictionary<string, double> _columnWidths = new(StringComparer.Ordinal);
+    private int _notificationDeferral;
+    private bool _notificationPending;
 
     public bool ShowIp { get => _showIp; set => Set(ref _showIp, value); }
     public bool ShowStatus { get => _showStatus; set => Set(ref _showStatus, value); }
@@ -73,11 +76,70 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
         PoolColumnVisibility = updated;
     }
 
-    /// <summary>Последовательность колонок по стабильному ключу, сохраняемая при закрытии окна.</summary>
+    /// <summary>Последовательность колонок по стабильному ключу.</summary>
     public Dictionary<string, int> ColumnDisplayOrder
     {
         get => _columnDisplayOrder;
         set => Set(ref _columnDisplayOrder, value ?? new(StringComparer.Ordinal));
+    }
+
+    /// <summary>Ширина каждой колонки в WPF device-independent pixels по стабильному ключу.</summary>
+    public Dictionary<string, double> ColumnWidths
+    {
+        get => _columnWidths;
+        set => Set(ref _columnWidths, value ?? new(StringComparer.Ordinal));
+    }
+
+    public DeviceTablePreferences CreateCopy()
+    {
+        var copy = new DeviceTablePreferences();
+        copy.CopyFrom(this);
+        return copy;
+    }
+
+    /// <summary>Заменяет настройки разом, отправляя одно уведомление подписчикам.</summary>
+    public void CopyFrom(DeviceTablePreferences source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        _notificationDeferral++;
+        try
+        {
+            ShowIp = source.ShowIp;
+            ShowStatus = source.ShowStatus;
+            ShowModel = source.ShowModel;
+            ShowFirmware = source.ShowFirmware;
+            ShowTuner = source.ShowTuner;
+            ShowCoolingMode = source.ShowCoolingMode;
+            ShowFansOnPause = source.ShowFansOnPause;
+            ShowHashrate = source.ShowHashrate;
+            ShowRealtimeHashrate = source.ShowRealtimeHashrate;
+            ShowTarget = source.ShowTarget;
+            ShowApproximatePower = source.ShowApproximatePower;
+            ShowFans = source.ShowFans;
+            ShowHashboards = source.ShowHashboards;
+            ShowFanRpm = source.ShowFanRpm;
+            ShowHashboardHashrates = source.ShowHashboardHashrates;
+            ShowMaxChipTemperature = source.ShowMaxChipTemperature;
+            ShowElapsed = source.ShowElapsed;
+            ShowPoolUrls = source.ShowPoolUrls;
+            ShowPoolWorkers = source.ShowPoolWorkers;
+            ShowOperation = source.ShowOperation;
+            PoolColumnVisibility = new(source.PoolColumnVisibility, StringComparer.Ordinal);
+            HashrateDecimals = source.HashrateDecimals;
+            FontSize = source.FontSize;
+            ElapsedFormat = source.ElapsedFormat;
+            ColumnDisplayOrder = new(source.ColumnDisplayOrder, StringComparer.Ordinal);
+            ColumnWidths = new(source.ColumnWidths, StringComparer.Ordinal);
+        }
+        finally
+        {
+            _notificationDeferral--;
+            if (_notificationDeferral == 0 && _notificationPending)
+            {
+                _notificationPending = false;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+            }
+        }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -86,25 +148,46 @@ public sealed class DeviceTablePreferences : INotifyPropertyChanged
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return;
         field = value;
+        if (_notificationDeferral > 0)
+        {
+            _notificationPending = true;
+            return;
+        }
         PropertyChanged?.Invoke(this, new(propertyName));
     }
 }
 
 /// <summary>A single numbered URL or worker visibility option shown in the settings window.</summary>
-public sealed class PoolColumnVisibilityOption(DeviceTablePreferences preferences, string key, string label) : INotifyPropertyChanged
+public sealed class PoolColumnVisibilityOption : INotifyPropertyChanged
 {
-    public string Key { get; } = key;
-    public string Label { get; } = label;
+    private readonly DeviceTablePreferences _preferences;
+
+    public PoolColumnVisibilityOption(DeviceTablePreferences preferences, string key, string label)
+    {
+        _preferences = preferences;
+        Key = key;
+        Label = label;
+        preferences.PropertyChanged += Preferences_PropertyChanged;
+    }
+
+    public string Key { get; }
+    public string Label { get; }
     public bool IsVisible
     {
-        get => preferences.IsPoolColumnVisible(Key);
+        get => _preferences.IsPoolColumnVisible(Key);
         set
         {
             if (IsVisible == value) return;
-            preferences.SetPoolColumnVisibility(Key, value);
+            _preferences.SetPoolColumnVisibility(Key, value);
             PropertyChanged?.Invoke(this, new(nameof(IsVisible)));
         }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void Preferences_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(DeviceTablePreferences.PoolColumnVisibility))
+            PropertyChanged?.Invoke(this, new(nameof(IsVisible)));
+    }
 }

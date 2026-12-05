@@ -85,6 +85,7 @@ public partial class MainWindow : Window
         if (poolCount == currentCount) return;
 
         CaptureColumnDisplayOrder();
+        CaptureColumnWidths();
         foreach (var column in _dynamicPoolColumns)
         {
             DeviceGrid.Columns.Remove(column);
@@ -109,6 +110,7 @@ public partial class MainWindow : Window
         }
 
         ApplyColumnVisibility();
+        ApplyColumnWidths();
         ApplyColumnDisplayOrder();
         ApplySortDescriptions();
         UpdateSortHeaders();
@@ -143,6 +145,8 @@ public partial class MainWindow : Window
         DeviceGrid.FontSize = _viewModel.TableSettings.FontSize;
         DeviceGrid.RowHeight = RowHeightForFontSize(DeviceGrid.FontSize);
         ApplyColumnVisibility();
+        ApplyColumnWidths();
+        ApplyColumnDisplayOrder();
     }
 
     private static double RowHeightForFontSize(double fontSize) => Math.Ceiling(fontSize * 1.35 + 4);
@@ -195,6 +199,7 @@ public partial class MainWindow : Window
     {
         _viewModel.StopLiveMetricsRefresh();
         CaptureColumnDisplayOrder();
+        CaptureColumnWidths();
         DeviceTablePreferencesStore.Save(_viewModel.TableSettings);
     }
 
@@ -371,9 +376,25 @@ public partial class MainWindow : Window
 
     private void SettingsButton_OnClick(object sender, RoutedEventArgs e)
     {
+        CaptureColumnDisplayOrder();
+        CaptureColumnWidths();
         var settings = new SettingsWindow(_viewModel) { Owner = this };
         settings.ShowDialog();
     }
+
+    private void ApplyColumnWidths()
+    {
+        var savedWidths = _viewModel.TableSettings.ColumnWidths;
+        foreach (var column in DeviceGrid.Columns)
+        {
+            if (savedWidths.TryGetValue(ColumnKey(column), out var width) && double.IsFinite(width) && width is >= 40 and <= 4000)
+                column.Width = new DataGridLength(width);
+        }
+    }
+
+    private void CaptureColumnWidths() => _viewModel.TableSettings.ColumnWidths = DeviceGrid.Columns
+        .Where(column => double.IsFinite(column.ActualWidth) && column.ActualWidth is >= 40 and <= 4000)
+        .ToDictionary(ColumnKey, column => column.ActualWidth, StringComparer.Ordinal);
 
     private void DeviceFilterButton_OnClick(object sender, RoutedEventArgs e)
     {

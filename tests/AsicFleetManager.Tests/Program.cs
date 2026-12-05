@@ -262,6 +262,8 @@ var csprojSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFle
 var settingsWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SettingsWindow.xaml"));
 var preferencesSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "DeviceTablePreferences.cs"));
 var tablePreferencesStore = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "Infrastructure", "DeviceTablePreferencesStore.cs"));
+var tableProfilesStore = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "Infrastructure", "DeviceTableProfilesStore.cs"));
+var tableProfileModel = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "DeviceTableProfile.cs"));
 var applicationPreferencesStore = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "Infrastructure", "ApplicationPreferencesStore.cs"));
 var mainViewModelSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "MainViewModel.cs"));
 var dataGridColumnsStart = mainWindowXaml.IndexOf("<DataGrid.Columns>", StringComparison.Ordinal);
@@ -418,6 +420,9 @@ Assert(mainWindowXaml.Contains("TextWrapping=\"NoWrap\"", StringComparison.Ordin
        mainWindowCodeBehind.Contains("TextWrapping.NoWrap", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("ScrollViewer.HorizontalScrollBarVisibility=\"Visible\"", StringComparison.Ordinal),
     "Строки данных не должны переноситься, боковая прокрутка таблицы сканов должна быть доступна.");
+Assert(mainWindowXaml.Contains("GridLinesVisibility=\"All\"", StringComparison.Ordinal) &&
+       appXaml.Contains("VerticalGridLinesBrush\" Value=\"#C8CDD1\"", StringComparison.Ordinal),
+    "Таблица должна показывать контрастные разделители между строками и столбцами.");
 Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortValue\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Потребление (≈ W)", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Fans (работают/всего)", StringComparison.Ordinal) &&
@@ -425,11 +430,26 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.15</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.16</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
     "Единственный источник версии должен быть csproj Version, а версия сборки отображается в заголовке окна.");
+Assert(preferencesSource.Contains("ColumnWidths", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("CaptureColumnWidths", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("ApplyColumnWidths", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("new DataGridLength(width)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("TableSettings.CreateCopy()", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("profile.Preferences.CopyFrom(TableSettings)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("TableSettings.CopyFrom(profile.Preferences)", StringComparison.Ordinal) &&
+       tableProfileModel.Contains("public string Name", StringComparison.Ordinal) &&
+       tableProfilesStore.Contains("device-table-profiles.json", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("CreateTableProfileCommand", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("SaveTableProfileCommand", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("ApplyTableProfileCommand", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("DeleteTableProfileCommand", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("SelectedTableProfile", StringComparison.Ordinal),
+    "Именованные профили должны сохранять ширины/порядок/видимость колонок, поддерживать CRUD и применять снимок настроек.");
 Assert(apiContractSource.Contains("Task<DeviceOperationResult> PauseAsync", StringComparison.Ordinal) &&
        apiContractSource.Contains("Task<DeviceOperationResult> ResumeAsync", StringComparison.Ordinal) &&
        apiContractSource.Contains("Task<DeviceOperationResult> RebootAsync", StringComparison.Ordinal) &&
@@ -573,7 +593,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.15 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.16 version source/title, stable sequential scan, scan duration, table settings, named table profiles, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

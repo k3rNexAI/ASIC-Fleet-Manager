@@ -4,7 +4,7 @@ using AsicFleetManager.ViewModels;
 
 namespace AsicFleetManager.Infrastructure;
 
-/// <summary>Хранит только видимость, формат и порядок столбцов; учётные данные ASIC не сохраняются.</summary>
+/// <summary>Хранит видимость, формат, порядок и ширину столбцов; учётные данные ASIC не сохраняются.</summary>
 public static class DeviceTablePreferencesStore
 {
     private static readonly string SettingsPath = Path.Combine(

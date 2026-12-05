@@ -281,13 +281,32 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _lowHashrateThresholdText = "100";
     private CancellationTokenSource? _liveMetricsCancellation;
     private int _hardwareTelemetryRefreshInProgress;
+    private DeviceTableProfile? _selectedTableProfile;
+    private string _tableProfileName = "";
 
     public ObservableCollection<ScanRangeEntry> ScanRanges { get; } = [];
     public ObservableCollection<ScanRangeListRow> RangeListRows { get; } = [];
     public ObservableCollection<DeviceRow> Devices { get; } = [];
     public ObservableCollection<PoolColumnVisibilityOption> PoolColumnVisibilityOptions { get; } = [];
+    public ObservableCollection<DeviceTableProfile> TableProfiles { get; } = [];
     public ICollectionView DeviceView { get; }
     public DeviceTablePreferences TableSettings { get; }
+    public DeviceTableProfile? SelectedTableProfile
+    {
+        get => _selectedTableProfile;
+        set
+        {
+            if (ReferenceEquals(_selectedTableProfile, value)) return;
+            _selectedTableProfile = value;
+            PropertyChanged?.Invoke(this, new(nameof(SelectedTableProfile)));
+            SaveTableProfiles();
+        }
+    }
+    public string TableProfileName
+    {
+        get => _tableProfileName;
+        set => Set(ref _tableProfileName, value ?? "");
+    }
     public IReadOnlyList<TunerType> TunerChoices { get; } = [TunerType.Continuous, TunerType.Normal];
     public IReadOnlyList<TargetMode> TargetModeChoices { get; } = [TargetMode.Power, TargetMode.Hashrate];
     public IReadOnlyList<CoolingMode> CoolingModeChoices { get; } = [CoolingMode.Auto, CoolingMode.Manual, CoolingMode.Immersion, CoolingMode.Hydro];
@@ -516,6 +535,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public RelayCommand CopyPoolsFromSelectedCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand ClearSelectionCommand { get; }
+    public RelayCommand CreateTableProfileCommand { get; }
+    public RelayCommand SaveTableProfileCommand { get; }
+    public RelayCommand ApplyTableProfileCommand { get; }
+    public RelayCommand DeleteTableProfileCommand { get; }
 
     public MainViewModel()
     {
@@ -530,6 +553,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
             foreach (var row in Devices) row.ApplyDisplayFormat(TableSettings);
             TableSettingsChanged?.Invoke();
         };
+
+        var profilesDocument = DeviceTableProfilesStore.Load();
+        foreach (var profile in profilesDocument.Profiles)
+            TableProfiles.Add(profile);
+        _selectedTableProfile = TableProfiles.FirstOrDefault(profile =>
+            string.Equals(profile.Name, profilesDocument.SelectedProfileName, StringComparison.CurrentCultureIgnoreCase));
 
         ScanCommand = new(ScanAsync, () => !IsScanning);
         CancelScanCommand = new(CancelScan, () => IsScanning);
@@ -548,6 +577,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         CopyPoolsFromSelectedCommand = new(CopyPoolsFromSelected);
         SelectAllCommand = new(() => RequestSelectAllGrid?.Invoke());
         ClearSelectionCommand = new(() => RequestClearGridSelection?.Invoke());
+        CreateTableProfileCommand = new(CreateTableProfile);
+        SaveTableProfileCommand = new(SaveSelectedTableProfile);
+        ApplyTableProfileCommand = new(ApplySelectedTableProfile);
+        DeleteTableProfileCommand = new(DeleteSelectedTableProfile);
 
         ScanCommand.ExecutionFailed += HandleCommandFailure;
         ApplyTunerCommand.ExecutionFailed += HandleCommandFailure;
@@ -799,6 +832,89 @@ public sealed class MainViewModel : INotifyPropertyChanged
             StartAddress = range.StartAddress,
             EndAddress = range.EndAddress
         }).ToList()
+    });
+
+    private void CreateTableProfile()
+    {
+        var name = TableProfileName.Trim();
+        if (name.Length == 0)
+        {
+            Status = "Введите имя профиля таблицы.";
+            return;
+        }
+        if (name.Length > 64)
+        {
+            Status = "Имя профиля не должно превышать 64 символа.";
+            return;
+        }
+        if (TableProfiles.Count >= 100)
+        {
+            Status = "Достигнут лимит в 100 профилей таблицы.";
+            return;
+        }
+        if (TableProfiles.Any(profile => string.Equals(profile.Name, name, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            Status = "Профиль с таким именем уже существует. Выберите его и нажмите «Сохранить», чтобы обновить.";
+            return;
+        }
+
+        var profile = new DeviceTableProfile { Name = name, Preferences = TableSettings.CreateCopy() };
+        TableProfiles.Add(profile);
+        TableProfileName = "";
+        SelectedTableProfile = profile;
+        SaveTableProfiles();
+        Status = $"Профиль «{name}» создан и сохранён.";
+    }
+
+    private void SaveSelectedTableProfile()
+    {
+        if (SelectedTableProfile is not { } profile)
+        {
+            Status = "Сначала выберите профиль таблицы.";
+            return;
+        }
+
+        profile.Preferences ??= new DeviceTablePreferences();
+        profile.Preferences.CopyFrom(TableSettings);
+        SaveTableProfiles();
+        Status = $"Профиль «{profile.Name}» обновлён текущими настройками таблицы.";
+    }
+
+    private void ApplySelectedTableProfile()
+    {
+        if (SelectedTableProfile is not { } profile)
+        {
+            Status = "Сначала выберите профиль таблицы.";
+            return;
+        }
+
+        TableSettings.CopyFrom(profile.Preferences);
+        Status = $"Применён профиль таблицы «{profile.Name}».";
+    }
+
+    private void DeleteSelectedTableProfile()
+    {
+        if (SelectedTableProfile is not { } profile)
+        {
+            Status = "Сначала выберите профиль таблицы.";
+            return;
+        }
+
+        var index = TableProfiles.IndexOf(profile);
+        TableProfiles.Remove(profile);
+        _selectedTableProfile = null;
+        PropertyChanged?.Invoke(this, new(nameof(SelectedTableProfile)));
+        if (TableProfiles.Count > 0)
+            SelectedTableProfile = TableProfiles[Math.Clamp(index, 0, TableProfiles.Count - 1)];
+        else
+            SaveTableProfiles();
+        Status = $"Профиль «{profile.Name}» удалён.";
+    }
+
+    private void SaveTableProfiles() => DeviceTableProfilesStore.Save(new DeviceTableProfilesDocument
+    {
+        SelectedProfileName = SelectedTableProfile?.Name ?? "",
+        Profiles = TableProfiles.ToList()
     });
 
     private void SetMonitoringOption(ref bool field, bool value, string propertyName)

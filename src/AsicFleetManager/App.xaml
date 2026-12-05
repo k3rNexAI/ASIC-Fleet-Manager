@@ -70,7 +70,7 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="GridLinesVisibility" Value="Horizontal" />
       <Setter Property="HorizontalGridLinesBrush" Value="#D9DDE0" />
-      <Setter Property="VerticalGridLinesBrush" Value="#E2E5E8" />
+      <Setter Property="VerticalGridLinesBrush" Value="#C8CDD1" />
       <Setter Property="RowBackground" Value="White" />
       <Setter Property="AlternatingRowBackground" Value="#FAFBFC" />
       <Setter Property="AlternationCount" Value="2" />

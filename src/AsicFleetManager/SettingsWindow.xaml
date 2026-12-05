@@ -55,6 +55,24 @@
     <TabItem Header="Таблица устройств">
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
+          <GroupBox Header="Профили таблицы" Padding="8" Margin="0,0,0,12">
+            <StackPanel>
+              <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBox Text="{Binding TableProfileName, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,8,0" ToolTip="Имя нового профиля таблицы" />
+                <Button Grid.Column="1" Content="Создать" Command="{Binding CreateTableProfileCommand}" MinWidth="86" />
+              </Grid>
+              <ComboBox ItemsSource="{Binding TableProfiles, Mode=OneWay}" SelectedItem="{Binding SelectedTableProfile, UpdateSourceTrigger=PropertyChanged}" MinHeight="28" Margin="0,0,0,8">
+                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+              <UniformGrid Columns="3">
+                <Button Content="Применить" Command="{Binding ApplyTableProfileCommand}" Margin="2" />
+                <Button Content="Сохранить выбранный" Command="{Binding SaveTableProfileCommand}" Margin="2" />
+                <Button Content="Удалить" Command="{Binding DeleteTableProfileCommand}" Margin="2" />
+              </UniformGrid>
+              <TextBlock Text="Профиль сохраняет видимость, порядок и ширину колонок, включая отдельные колонки пулов и воркеров. Применение изменяет текущую таблицу и локальные настройки." FontSize="10" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="2,6,2,0" />
+            </StackPanel>
+          </GroupBox>
           <TextBlock Text="Показывать столбцы" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" />
           <UniformGrid Columns="2" Margin="0,0,0,14">
             <CheckBox Content="IP" IsChecked="{Binding TableSettings.ShowIp, UpdateSourceTrigger=PropertyChanged}" Margin="3" />
@@ -103,7 +121,7 @@
               <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding TableFontSizeChoices, Mode=OneWay}" SelectedItem="{Binding TableSettings.FontSize, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" Margin="0,8,0,0" />
             </Grid>
           </GroupBox>
-          <TextBlock Text="Перетаскивайте заголовки таблицы, чтобы изменить порядок столбцов; порядок сохраняется автоматически. Выделите ячейку или диапазон ячеек и нажмите Ctrl+C, чтобы скопировать значения без заголовков." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+          <TextBlock Text="Перетаскивайте заголовки таблицы, чтобы изменить порядок столбцов. Порядок и ширина сохраняются автоматически; именованный профиль позволяет быстро переключать раскладки. Выделите ячейку или диапазон ячеек и нажмите Ctrl+C, чтобы скопировать значения без заголовков." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
         </StackPanel>
       </ScrollViewer>
     </TabItem>
