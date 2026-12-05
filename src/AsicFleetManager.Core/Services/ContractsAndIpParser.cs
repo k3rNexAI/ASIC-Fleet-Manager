@@ -13,6 +13,9 @@ public interface IMinerApiClient
     Task<DeviceOperationResult> SetTargetAsync(IPAddress address, MinerCredentials credentials, TargetSettings settings, CancellationToken cancellationToken);
     Task<DeviceOperationResult> SetDpsAsync(IPAddress address, MinerCredentials credentials, DpsSettings settings, CancellationToken cancellationToken);
     Task<DeviceOperationResult> SetCoolingAsync(IPAddress address, MinerCredentials credentials, CoolingSettings settings, CancellationToken cancellationToken);
+    Task<DeviceOperationResult> PauseAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken);
+    Task<DeviceOperationResult> ResumeAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken);
+    Task<DeviceOperationResult> RebootAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken);
 }
 
 /// <summary>Разбирает одиночные IPv4, включительные диапазоны и CIDR с жёстким лимитом устройств.</summary>

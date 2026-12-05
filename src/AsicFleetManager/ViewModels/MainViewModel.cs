@@ -353,6 +353,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
             CancelScanCommand.NotifyCanExecuteChanged();
             ApplyTunerCommand.NotifyCanExecuteChanged();
             ApplyPoolsCommand.NotifyCanExecuteChanged();
+            PauseDevicesCommand.NotifyCanExecuteChanged();
+            ResumeDevicesCommand.NotifyCanExecuteChanged();
+            RebootDevicesCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -416,6 +419,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public AsyncRelayCommand ApplyTargetCommand { get; }
     public AsyncRelayCommand ApplyDpsCommand { get; }
     public AsyncRelayCommand ApplyCoolingCommand { get; }
+    public AsyncRelayCommand PauseDevicesCommand { get; }
+    public AsyncRelayCommand ResumeDevicesCommand { get; }
+    public AsyncRelayCommand RebootDevicesCommand { get; }
     public RelayCommand CancelScanCommand { get; }
     public RelayCommand AddRangeCommand { get; }
     public RelayCommand RemoveRangeCommand { get; }
@@ -446,6 +452,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ApplyTargetCommand = new(ApplyTargetAsync, () => !IsScanning);
         ApplyDpsCommand = new(ApplyDpsAsync, () => !IsScanning);
         ApplyCoolingCommand = new(ApplyCoolingAsync, () => !IsScanning);
+        PauseDevicesCommand = new(() => RunMinerActionAsync("Pause", _api.PauseAsync), () => !IsScanning);
+        ResumeDevicesCommand = new(() => RunMinerActionAsync("Resume", _api.ResumeAsync), () => !IsScanning);
+        RebootDevicesCommand = new(() => RunMinerActionAsync("Reboot", _api.RebootAsync), () => !IsScanning);
         AddRangeCommand = new(AddRange);
         RemoveRangeCommand = new(RemoveSelectedRange, CanRemoveSelectedRange);
         MoveRangeUpCommand = new(MoveSelectedRangeUp, CanMoveSelectedRangeUp);
@@ -460,6 +469,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ApplyTargetCommand.ExecutionFailed += HandleCommandFailure;
         ApplyDpsCommand.ExecutionFailed += HandleCommandFailure;
         ApplyCoolingCommand.ExecutionFailed += HandleCommandFailure;
+        PauseDevicesCommand.ExecutionFailed += HandleCommandFailure;
+        ResumeDevicesCommand.ExecutionFailed += HandleCommandFailure;
+        RebootDevicesCommand.ExecutionFailed += HandleCommandFailure;
 
         var preferences = ApplicationPreferencesStore.Load();
         _scanConcurrency = preferences.ScanConcurrency;
@@ -951,6 +963,46 @@ public sealed class MainViewModel : INotifyPropertyChanged
         });
     }
 
+    private async Task RunMinerActionAsync(string action, Func<IPAddress, MinerCredentials, CancellationToken, Task<DeviceOperationResult>> execute)
+    {
+        var targets = SelectedDevices();
+        if (targets.Count == 0)
+        {
+            Status = "Выберите онлайн-устройства в таблице (Ctrl/Shift) для операции.";
+            return;
+        }
+
+        var title = action switch
+        {
+            "Pause" => "ПРЕДПРОСМОТР · Приостановить майнинг",
+            "Resume" => "ПРЕДПРОСМОТР · Возобновить майнинг",
+            _ => "ПРЕДПРОСМОТР · Перезагрузить устройства"
+        };
+        var impact = action switch
+        {
+            "Pause" => "Майнинг на выбранных устройствах будет остановлен до команды Resume.",
+            "Resume" => "Майнинг на выбранных устройствах будет возобновлён.",
+            _ => "Устройства перезагрузятся и временно станут недоступны. Успешный ответ API подтверждает приём команды, но не факт завершения перезапуска."
+        };
+        var preview = BuildLimitedPreview(title, targets.Count,
+            targets.Select(row => $"• {row.Ip} — {row.Model}, BOS {row.Firmware}"), 8) +
+            $"\n\n{impact}\n\nПродолжить?";
+        if (ConfirmBatch?.Invoke(preview) != true)
+        {
+            Status = "Операция отменена.";
+            return;
+        }
+
+        await RunBatchAsync(targets, async row =>
+        {
+            var result = await execute(row.Snapshot.Address, CurrentCredentials(), CancellationToken.None);
+            row.Operation = result.Success
+                ? action == "Reboot" ? "Reboot принят API" : $"{action} принят API"
+                : result.Message;
+            return result;
+        });
+    }
+
     private async Task ApplyPoolsAsync()
     {
         var targets = SelectedDevices();
@@ -1178,7 +1230,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         });
         await Task.WhenAll(tasks);
         var succeeded = results.Count(item => item.Success);
-        Status = $"Операция завершена: {succeeded}/{targets.Count} подтверждено; ошибок/неподтверждённых результатов: {targets.Count - succeeded}.";
+        Status = $"Операция завершена: {succeeded}/{targets.Count} успешно; ошибок/неподтверждённых результатов: {targets.Count - succeeded}.";
     }
 
     private List<DeviceRow> SelectedDevices() =>

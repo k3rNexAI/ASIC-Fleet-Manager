@@ -240,6 +240,7 @@ var mainWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicF
 var mainWindowCodeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml.cs"));
 var batchConfirmationXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "BatchConfirmationWindow.xaml"));
 var apiClientSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager.Core", "Services", "BraiinsRestApiClient.cs"));
+var apiContractSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager.Core", "Services", "ContractsAndIpParser.cs"));
 var csprojSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "AsicFleetManager.csproj"));
 var settingsWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SettingsWindow.xaml"));
 var preferencesSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "DeviceTablePreferences.cs"));
@@ -383,11 +384,27 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.11</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.12</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
     "Единственный источник версии должен быть csproj Version, а версия сборки отображается в заголовке окна.");
+Assert(apiContractSource.Contains("Task<DeviceOperationResult> PauseAsync", StringComparison.Ordinal) &&
+       apiContractSource.Contains("Task<DeviceOperationResult> ResumeAsync", StringComparison.Ordinal) &&
+       apiContractSource.Contains("Task<DeviceOperationResult> RebootAsync", StringComparison.Ordinal) &&
+       apiClientSource.Contains("/api/v1/actions/pause", StringComparison.Ordinal) &&
+       apiClientSource.Contains("/api/v1/actions/resume", StringComparison.Ordinal) &&
+       apiClientSource.Contains("/api/v1/actions/reboot", StringComparison.Ordinal) &&
+       apiClientSource.Contains("response.RootElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False)", StringComparison.Ordinal) &&
+       apiClientSource.Contains("фактический перезапуск не проверяется", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RunMinerActionAsync", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("BuildLimitedPreview(title", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Устройства перезагрузятся и временно станут недоступны.", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("new SemaphoreSlim(4, 4)", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Command=\"{Binding PauseDevicesCommand}\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Command=\"{Binding ResumeDevicesCommand}\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Command=\"{Binding RebootDevicesCommand}\"", StringComparison.Ordinal),
+    "Pause/Resume/Reboot используют Braiins actions API, обрабатывают bool/204, подтверждаются для выбранных ASIC и выполняются ограниченной очередью.");
 Assert(apiClientSource.Contains("/api/v1/cooling/state", StringComparison.Ordinal) &&
        apiClientSource.Contains("if (!settings.ApplyMode)", StringComparison.Ordinal) &&
        apiClientSource.Contains("Отметьте применение режима, чтобы задать его явно.", StringComparison.Ordinal) &&
@@ -511,7 +528,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.11 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.12 version source/title, stable sequential scan, scan duration, table settings, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

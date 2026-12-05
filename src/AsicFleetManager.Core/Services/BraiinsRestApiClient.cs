@@ -93,6 +93,33 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
             BraiinsMetricsParser.ReadApproximatePowerWatts(statistics?.RootElement));
     }
 
+    public Task<DeviceOperationResult> PauseAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken) =>
+        ExecuteMinerActionAsync(address, credentials, "/api/v1/actions/pause", expected: true, "Pause", cancellationToken);
+
+    public Task<DeviceOperationResult> ResumeAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken) =>
+        ExecuteMinerActionAsync(address, credentials, "/api/v1/actions/resume", expected: true, "Resume", cancellationToken);
+
+    public Task<DeviceOperationResult> RebootAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken) =>
+        ExecuteMinerActionAsync(address, credentials, "/api/v1/actions/reboot", expected: null, "Reboot", cancellationToken);
+
+    private static async Task<DeviceOperationResult> ExecuteMinerActionAsync(
+        IPAddress address, MinerCredentials credentials, string path, bool? expected, string action, CancellationToken cancellationToken)
+    {
+        var host = address.ToString();
+        var token = await LoginAsync(address, credentials, cancellationToken);
+        // Braiins Pause/Resume return a JSON boolean; Reboot returns HTTP 204 with no body.
+        using var response = await SendJsonAsync(address, path, HttpMethod.Put, null, token, cancellationToken);
+        if (expected is null)
+            return new(host, true, "Команда Reboot принята (HTTP success); фактический перезапуск не проверяется.");
+
+        if (response.RootElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            return new(host, false, $"{action}: API вернул успешный HTTP-статус, но вместо bool пришёл некорректный ответ.");
+        var accepted = response.RootElement.GetBoolean();
+        return accepted == expected
+            ? new(host, true, action == "Pause" ? "Pause принят API." : "Resume принят API.", Verified: true)
+            : new(host, false, $"API вернул false для команды {action}.");
+    }
+
     public async Task<DeviceOperationResult> SetTunerAsync(IPAddress address, MinerCredentials credentials, TunerType tunerType, CancellationToken cancellationToken)
     {
         if (tunerType is not (TunerType.Normal or TunerType.Continuous))
