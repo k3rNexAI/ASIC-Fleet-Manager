@@ -430,7 +430,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.16</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.17</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -442,6 +442,9 @@ Assert(preferencesSource.Contains("ColumnWidths", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("TableSettings.CreateCopy()", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("profile.Preferences.CopyFrom(TableSettings)", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("TableSettings.CopyFrom(profile.Preferences)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("TableSettingsChanged?.Invoke(e.PropertyName)", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("changedProperty == nameof(DeviceTablePreferences.ColumnWidths)", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("changedProperty == nameof(DeviceTablePreferences.ColumnDisplayOrder)", StringComparison.Ordinal) &&
        tableProfileModel.Contains("public string Name", StringComparison.Ordinal) &&
        tableProfilesStore.Contains("device-table-profiles.json", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("CreateTableProfileCommand", StringComparison.Ordinal) &&
@@ -593,7 +596,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.16 version source/title, stable sequential scan, scan duration, table settings, named table profiles, and one-click range interaction regression checks.");
+Console.WriteLine("PASS: 0.4.17 version source/title, stable sequential scan, scan duration, table settings, named table profiles, and one-click range interaction regression checks.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

@@ -2,7 +2,7 @@
 
 | Возможность | ASIC Fleet Manager сейчас | Следующие этапы |
 |---|---|---|
-| Windows 10/11 desktop | WPF на .NET 10, светлый BTC Tools-подобный интерфейс; ICO сделан без полей/белой полосы из предоставленного исходного изображения; read-only bindings заданы явно как OneWay; assembly/file version 0.4.16 | Подпись/installer |
+| Windows 10/11 desktop | WPF на .NET 10, светлый BTC Tools-подобный интерфейс; ICO сделан без полей/белой полосы из предоставленного исходного изображения; read-only bindings заданы явно как OneWay; assembly/file version 0.4.17 | Подпись/installer |
 | Braiins REST scan | Редактор нескольких включаемых диапазонов, IPv4/CIDR/сокращённый end IP; строки можно добавлять, удалять, переставлять с автопрокруткой к новой; concurrency 1–512 (по умолчанию 64), timeout 3–15 s и Only Success сохраняются локально; bounded workers, cancel; фильтры по числу работающих плат/вентиляторов, нулевому и низкому hashrate | дополнительные ошибки, экспорт |
 | Выбор устройств | Single, Ctrl/Shift multi-select, Select All/Clear | сохранённые группы выборки и фильтры |
 | Массовый tuner и DPS | Continuous/Normal с capability gate; Target power/hashrate с проверкой constraints и configuration read-back; DPS настраивается только для выбранных устройств с Normal tuner, c per-device constraints, bounded preview и полной проверкой read-back; Continuous предупреждает о взаимодействии с DPS | профили Target/DPS и аппаратные испытания на всех семействах |

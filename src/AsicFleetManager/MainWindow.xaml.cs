@@ -140,8 +140,26 @@ public partial class MainWindow : Window
         };
     }
 
-    private void ApplyTableSettings()
+    private void ApplyTableSettings(string? changedProperty = null)
     {
+        if (changedProperty == nameof(DeviceTablePreferences.ColumnDisplayOrder))
+        {
+            ApplyColumnDisplayOrder();
+            return;
+        }
+        if (changedProperty == nameof(DeviceTablePreferences.ColumnWidths))
+        {
+            ApplyColumnWidths();
+            return;
+        }
+        if (changedProperty is nameof(DeviceTablePreferences.HashrateDecimals) or nameof(DeviceTablePreferences.ElapsedFormat))
+            return;
+        if (changedProperty is not null && changedProperty.Length > 0 && changedProperty != nameof(DeviceTablePreferences.FontSize))
+        {
+            ApplyColumnVisibility();
+            return;
+        }
+
         DeviceGrid.FontSize = _viewModel.TableSettings.FontSize;
         DeviceGrid.RowHeight = RowHeightForFontSize(DeviceGrid.FontSize);
         ApplyColumnVisibility();

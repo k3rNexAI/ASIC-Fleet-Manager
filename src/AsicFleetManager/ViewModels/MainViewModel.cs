@@ -322,7 +322,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public event Action? RequestSelectAllGrid;
     public event Action? RequestClearGridSelection;
     public event Action<ScanRangeEntry>? RequestScrollToRange;
-    public event Action? TableSettingsChanged;
+    public event Action<string?>? TableSettingsChanged;
 
     public string Username { get => _username; set => Set(ref _username, value); }
     public string Password { get => _password; set => Set(ref _password, value); }
@@ -547,11 +547,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         DeviceView.SortDescriptions.Add(new SortDescription(nameof(DeviceRow.IpSortKey), ListSortDirection.Ascending));
         Devices.CollectionChanged += Devices_OnCollectionChanged;
         TableSettings = DeviceTablePreferencesStore.Load();
-        TableSettings.PropertyChanged += (_, _) =>
+        TableSettings.PropertyChanged += (_, e) =>
         {
             DeviceTablePreferencesStore.Save(TableSettings);
             foreach (var row in Devices) row.ApplyDisplayFormat(TableSettings);
-            TableSettingsChanged?.Invoke();
+            TableSettingsChanged?.Invoke(e.PropertyName);
         };
 
         var profilesDocument = DeviceTableProfilesStore.Load();
