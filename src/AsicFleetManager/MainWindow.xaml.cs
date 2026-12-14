@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using AsicFleetManager.Core.Services;
 using AsicFleetManager.Infrastructure;
 using AsicFleetManager.ViewModels;
 
@@ -221,8 +222,12 @@ public partial class MainWindow : Window
         DeviceTablePreferencesStore.Save(_viewModel.TableSettings);
     }
 
-    private void CaptureColumnDisplayOrder() => _viewModel.TableSettings.ColumnDisplayOrder = DeviceGrid.Columns
-        .ToDictionary(ColumnKey, column => column.DisplayIndex, StringComparer.Ordinal);
+    private void CaptureColumnDisplayOrder()
+    {
+        var currentKeys = DeviceGrid.Columns.OrderBy(column => column.DisplayIndex).Select(ColumnKey);
+        _viewModel.TableSettings.ColumnDisplayOrder = ColumnLayoutOrderMerger.Merge(
+            _viewModel.TableSettings.ColumnDisplayOrder, currentKeys);
+    }
 
     private static string ColumnKey(DataGridColumn column) => column.SortMemberPath ?? column.Header?.ToString() ?? "";
 
@@ -410,9 +415,15 @@ public partial class MainWindow : Window
         }
     }
 
-    private void CaptureColumnWidths() => _viewModel.TableSettings.ColumnWidths = DeviceGrid.Columns
-        .Where(column => double.IsFinite(column.ActualWidth) && column.ActualWidth is >= 40 and <= 4000)
-        .ToDictionary(ColumnKey, column => column.ActualWidth, StringComparer.Ordinal);
+    private void CaptureColumnWidths()
+    {
+        // Keep dimensions for temporarily absent dynamic columns, just like their saved order.
+        var widths = new Dictionary<string, double>(_viewModel.TableSettings.ColumnWidths, StringComparer.Ordinal);
+        foreach (var column in DeviceGrid.Columns.Where(column =>
+                     double.IsFinite(column.ActualWidth) && column.ActualWidth is >= 40 and <= 4000))
+            widths[ColumnKey(column)] = column.ActualWidth;
+        _viewModel.TableSettings.ColumnWidths = widths;
+    }
 
     private void DeviceFilterButton_OnClick(object sender, RoutedEventArgs e)
     {
