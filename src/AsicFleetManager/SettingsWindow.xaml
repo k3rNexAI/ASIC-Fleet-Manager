@@ -1,7 +1,7 @@
 <Window x:Class="AsicFleetManager.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Настройки ASIC Fleet Manager" Height="620" Width="700" MinHeight="540" MinWidth="620"
+        Title="Настройки ASIC Fleet Manager" Height="760" Width="1120" MinHeight="600" MinWidth="900"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip">
   <TabControl Margin="12">
     <TabItem Header="Miner Login">
@@ -50,6 +50,52 @@
           <TextBlock Text="Hashrate и потребление запрашиваются каждые 10 секунд (не более 8 ASIC одновременно). Сенсорные данные обновляются отдельно: устройства опрашиваются по ротации, примерно раз в минуту на ASIC, не более 2 устройств одновременно. Если очередь не успевает завершиться, следующий опрос пропускается; на большом парке интервал может увеличиться. RPM использует endpoint cooling/state, а обе метрики hashboard — один общий endpoint; если обе отключены, этот endpoint не вызывается." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
         </StackPanel>
       </ScrollViewer>
+    </TabItem>
+
+    <TabItem Header="Пулы и ЦОДы">
+      <Grid Margin="14">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <GroupBox Header="Общие настройки пулов" Padding="8" Margin="0,0,0,10">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="1.6*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <TextBlock Grid.Column="1" Text="Stratum URL" FontWeight="SemiBold" Margin="3"/><TextBlock Grid.Column="2" Text="Worker prefix" FontWeight="SemiBold" Margin="3"/><TextBlock Grid.Column="3" Text="Пароль" FontWeight="SemiBold" Margin="3"/>
+            <TextBlock Grid.Row="1" Text="Пул 1" VerticalAlignment="Center"/><TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Pool1Url, UpdateSourceTrigger=PropertyChanged}" Margin="2" Height="23"/><TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Pool1WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" Margin="2" Height="23"/><TextBox Grid.Row="1" Grid.Column="3" Text="{Binding Pool1Password, UpdateSourceTrigger=PropertyChanged}" Margin="2" Height="23"/>
+            <TextBlock Grid.Row="2" Text="Пул 2" VerticalAlignment="Center"/><TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Pool2Url, UpdateSourceTrigger=PropertyChanged}" Margin="2" Height="23"/><TextBox Grid.Row="2" Grid.Column="2" Text="{Binding Pool2WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" Margin="2" Height="23"/><TextBox Grid.Row="2" Grid.Column="3" Text="{Binding Pool2Password, UpdateSourceTrigger=PropertyChanged}" Margin="2" Height="23"/>
+            <TextBlock Grid.Row="3" Text="Пул 3" VerticalAlignment="Center"/><TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Pool3Url, UpdateSourceTrigger=PropertyChanged}" Margin="2" Height="23"/><TextBox Grid.Row="3" Grid.Column="2" Text="{Binding Pool3WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" Margin="2" Height="23"/><TextBox Grid.Row="3" Grid.Column="3" Text="{Binding Pool3Password, UpdateSourceTrigger=PropertyChanged}" Margin="2" Height="23"/>
+            <TextBlock Grid.Row="4" Grid.ColumnSpan="4" Text="Шаблон worker: {prefix} — значение из столбца Worker prefix; {dc} — номер ЦОДа; {ip3} и {ip4} — третий и четвёртый октеты IP. По умолчанию: {prefix}{ip3}x{ip4}. Например, 10.1.10.34 и prefix ExpAP.05x дают ExpAP.05x10x34 (ЦОД 5). Пароли защищаются Windows DPAPI для текущего пользователя." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="2,8,2,1"/>
+            <TextBox Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding PoolWorkerTemplate, UpdateSourceTrigger=PropertyChanged}" Margin="2,4,2,0" Height="24" ToolTip="Доступные переменные: {prefix}, {dc}, {ip3}, {ip4}"/>
+            <TextBlock Grid.Row="5" Text="Шаблон" VerticalAlignment="Center" Margin="0,4,0,0"/>
+          </Grid>
+        </GroupBox>
+        <DockPanel Grid.Row="1" Margin="0,0,0,6">
+          <TextBlock Text="Правила ЦОДов · номер определяется как целая часть третьего октета / 2 (10–11 → 5; 12–13 → 6)" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button Content="Добавить ЦОД" Command="{Binding AddDataCenterPoolRuleCommand}" Margin="3,0" Padding="8,3" />
+            <Button Content="Удалить" Command="{Binding RemoveDataCenterPoolRuleCommand}" Margin="3,0" Padding="8,3" />
+          </StackPanel>
+        </DockPanel>
+        <DataGrid x:Name="DataCenterRuleGrid" Grid.Row="2" ItemsSource="{Binding DataCenterPoolRules}" SelectedItem="{Binding SelectedDataCenterPoolRule, Mode=TwoWay}"
+                  AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="False" FrozenColumnCount="1"
+                  ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" HeadersVisibility="Column">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="ЦОД №" Binding="{Binding Number, UpdateSourceTrigger=LostFocus}" Width="65"/>
+            <DataGridTextColumn Header="Worker template override (пусто = общий)" Binding="{Binding WorkerTemplate, UpdateSourceTrigger=PropertyChanged}" Width="240"/>
+            <DataGridCheckBoxColumn Header="Пул 1 override" Binding="{Binding UsePool1Override, UpdateSourceTrigger=PropertyChanged}" Width="90"/>
+            <DataGridTextColumn Header="Пул 1 URL" Binding="{Binding Pool1Url, UpdateSourceTrigger=PropertyChanged}" Width="200"/>
+            <DataGridTextColumn Header="Пул 1 prefix" Binding="{Binding Pool1WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" Width="150"/>
+            <DataGridTextColumn Header="Пул 1 пароль" Binding="{Binding Pool1Password, UpdateSourceTrigger=PropertyChanged}" Width="120"/>
+            <DataGridCheckBoxColumn Header="Пул 2 override" Binding="{Binding UsePool2Override, UpdateSourceTrigger=PropertyChanged}" Width="90"/>
+            <DataGridTextColumn Header="Пул 2 URL" Binding="{Binding Pool2Url, UpdateSourceTrigger=PropertyChanged}" Width="200"/>
+            <DataGridTextColumn Header="Пул 2 prefix" Binding="{Binding Pool2WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" Width="150"/>
+            <DataGridTextColumn Header="Пул 2 пароль" Binding="{Binding Pool2Password, UpdateSourceTrigger=PropertyChanged}" Width="120"/>
+            <DataGridCheckBoxColumn Header="Пул 3 override" Binding="{Binding UsePool3Override, UpdateSourceTrigger=PropertyChanged}" Width="90"/>
+            <DataGridTextColumn Header="Пул 3 URL" Binding="{Binding Pool3Url, UpdateSourceTrigger=PropertyChanged}" Width="200"/>
+            <DataGridTextColumn Header="Пул 3 prefix" Binding="{Binding Pool3WorkerPrefix, UpdateSourceTrigger=PropertyChanged}" Width="150"/>
+            <DataGridTextColumn Header="Пул 3 пароль" Binding="{Binding Pool3Password, UpdateSourceTrigger=PropertyChanged}" Width="120"/>
+          </DataGrid.Columns>
+        </DataGrid>
+      </Grid>
     </TabItem>
 
     <TabItem Header="Таблица устройств">

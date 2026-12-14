@@ -36,6 +36,7 @@ public partial class MainWindow : Window
             ["Selected"] = FilterSelectedButton,
             ["ZeroHash"] = FilterZeroHashButton,
             ["LowHash"] = FilterLowHashButton,
+            ["PoolsMismatch"] = FilterPoolMismatchButton,
             ["Hashboards:0"] = FilterHashboardZeroButton,
             ["Hashboards:1"] = FilterHashboardOneButton,
             ["Hashboards:2"] = FilterHashboardTwoButton,
@@ -52,6 +53,11 @@ public partial class MainWindow : Window
 
         _viewModel = new MainViewModel();
         _viewModel.ConfirmBatch = message => new BatchConfirmationWindow(message) { Owner = this }.ShowDialog() == true;
+        _viewModel.ConfirmPoolBatch = rows =>
+        {
+            var preview = new PoolsBatchPreviewWindow(rows) { Owner = this };
+            return preview.ShowDialog() == true ? preview.IncludedIps : null;
+        };
         _viewModel.RequestSelectAllGrid += () => DeviceGrid.SelectAll();
         _viewModel.RequestClearGridSelection += () =>
         {

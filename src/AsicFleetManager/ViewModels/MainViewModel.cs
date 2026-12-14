@@ -230,6 +230,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _pool3Url = "";
     private string _pool3WorkerPrefix = "";
     private string _pool3Password = "";
+    private string _poolWorkerTemplate = "{prefix}{ip3}x{ip4}";
     private TargetMode _targetModeSelection = TargetMode.Power;
     private string _targetValueText = "3500";
     private bool _dpsEnabled;
@@ -278,6 +279,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _monitorHashboardHashrates = true;
     private bool _monitorMaxChipTemperature = true;
     private string _activeDeviceFilter = "Online";
+    private DataCenterPoolRule? _selectedDataCenterPoolRule;
     private string _lowHashrateThresholdText = "100";
     private CancellationTokenSource? _liveMetricsCancellation;
     private int _hardwareTelemetryRefreshInProgress;
@@ -289,8 +291,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<DeviceRow> Devices { get; } = [];
     public ObservableCollection<PoolColumnVisibilityOption> PoolColumnVisibilityOptions { get; } = [];
     public ObservableCollection<DeviceTableProfile> TableProfiles { get; } = [];
+    public ObservableCollection<DataCenterPoolRule> DataCenterPoolRules { get; } = [];
     public ICollectionView DeviceView { get; }
     public DeviceTablePreferences TableSettings { get; }
+    public DataCenterPoolRule? SelectedDataCenterPoolRule
+    {
+        get => _selectedDataCenterPoolRule;
+        set { if (ReferenceEquals(_selectedDataCenterPoolRule, value)) return; _selectedDataCenterPoolRule = value; PropertyChanged?.Invoke(this, new(nameof(SelectedDataCenterPoolRule))); RemoveDataCenterPoolRuleCommand.NotifyCanExecuteChanged(); }
+    }
     public DeviceTableProfile? SelectedTableProfile
     {
         get => _selectedTableProfile;
@@ -318,6 +326,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public IReadOnlyList<int> TableFontSizeChoices { get; } = [8, 9, 10, 11, 12, 14, 16, 18, 20];
     public IReadOnlyList<string> ElapsedFormatChoices { get; } = ["Days", "Hours"];
     public Func<string, bool>? ConfirmBatch { get; set; }
+    public Func<IReadOnlyList<PoolApplyPreviewRow>, IReadOnlyCollection<string>?>? ConfirmPoolBatch { get; set; }
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? RequestSelectAllGrid;
     public event Action? RequestClearGridSelection;
@@ -327,15 +336,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Username { get => _username; set => Set(ref _username, value); }
     public string Password { get => _password; set => Set(ref _password, value); }
     public string Status { get => _status; set => Set(ref _status, value); }
-    public string Pool1Url { get => _pool1Url; set => Set(ref _pool1Url, value); }
-    public string Pool1WorkerPrefix { get => _pool1WorkerPrefix; set => Set(ref _pool1WorkerPrefix, value); }
-    public string Pool1Password { get => _pool1Password; set => Set(ref _pool1Password, value); }
-    public string Pool2Url { get => _pool2Url; set => Set(ref _pool2Url, value); }
-    public string Pool2WorkerPrefix { get => _pool2WorkerPrefix; set => Set(ref _pool2WorkerPrefix, value); }
-    public string Pool2Password { get => _pool2Password; set => Set(ref _pool2Password, value); }
-    public string Pool3Url { get => _pool3Url; set => Set(ref _pool3Url, value); }
-    public string Pool3WorkerPrefix { get => _pool3WorkerPrefix; set => Set(ref _pool3WorkerPrefix, value); }
-    public string Pool3Password { get => _pool3Password; set => Set(ref _pool3Password, value); }
+    public string Pool1Url { get => _pool1Url; set => SetPoolPreference(ref _pool1Url, value, nameof(Pool1Url)); }
+    public string Pool1WorkerPrefix { get => _pool1WorkerPrefix; set => SetPoolPreference(ref _pool1WorkerPrefix, value, nameof(Pool1WorkerPrefix)); }
+    public string Pool1Password { get => _pool1Password; set => SetPoolPreference(ref _pool1Password, value, nameof(Pool1Password)); }
+    public string Pool2Url { get => _pool2Url; set => SetPoolPreference(ref _pool2Url, value, nameof(Pool2Url)); }
+    public string Pool2WorkerPrefix { get => _pool2WorkerPrefix; set => SetPoolPreference(ref _pool2WorkerPrefix, value, nameof(Pool2WorkerPrefix)); }
+    public string Pool2Password { get => _pool2Password; set => SetPoolPreference(ref _pool2Password, value, nameof(Pool2Password)); }
+    public string Pool3Url { get => _pool3Url; set => SetPoolPreference(ref _pool3Url, value, nameof(Pool3Url)); }
+    public string Pool3WorkerPrefix { get => _pool3WorkerPrefix; set => SetPoolPreference(ref _pool3WorkerPrefix, value, nameof(Pool3WorkerPrefix)); }
+    public string Pool3Password { get => _pool3Password; set => SetPoolPreference(ref _pool3Password, value, nameof(Pool3Password)); }
+    public string PoolWorkerTemplate { get => _poolWorkerTemplate; set => SetPoolPreference(ref _poolWorkerTemplate, value, nameof(PoolWorkerTemplate)); }
     public TargetMode TargetModeSelection { get => _targetModeSelection; set => Set(ref _targetModeSelection, value); }
     public string TargetValueText { get => _targetValueText; set => Set(ref _targetValueText, value); }
     public bool DpsEnabled { get => _dpsEnabled; set => Set(ref _dpsEnabled, value); }
@@ -409,6 +419,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int HashboardZeroCount => CountHashboards(0);
     public int ZeroHashrateCount => Devices.Count(row => row.Snapshot.Error is null && row.Snapshot.HashrateThs == 0);
     public int LowHashrateCount => Devices.Count(IsLowHashrate);
+    public int PoolMismatchCount => Devices.Count(IsPoolConfigurationMismatch);
     public string LowHashrateThresholdText
     {
         get => _lowHashrateThresholdText;
@@ -539,6 +550,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public RelayCommand SaveTableProfileCommand { get; }
     public RelayCommand ApplyTableProfileCommand { get; }
     public RelayCommand DeleteTableProfileCommand { get; }
+    public RelayCommand AddDataCenterPoolRuleCommand { get; }
+    public RelayCommand RemoveDataCenterPoolRuleCommand { get; }
 
     public MainViewModel()
     {
@@ -581,6 +594,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SaveTableProfileCommand = new(SaveSelectedTableProfile);
         ApplyTableProfileCommand = new(ApplySelectedTableProfile);
         DeleteTableProfileCommand = new(DeleteSelectedTableProfile);
+        AddDataCenterPoolRuleCommand = new(AddDataCenterPoolRule);
+        RemoveDataCenterPoolRuleCommand = new(RemoveSelectedDataCenterPoolRule, () => SelectedDataCenterPoolRule is not null);
 
         ScanCommand.ExecutionFailed += HandleCommandFailure;
         ApplyTunerCommand.ExecutionFailed += HandleCommandFailure;
@@ -593,6 +608,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
         RebootDevicesCommand.ExecutionFailed += HandleCommandFailure;
 
         var preferences = ApplicationPreferencesStore.Load();
+        _pool1Url = preferences.Pool1Url;
+        _pool1WorkerPrefix = preferences.Pool1WorkerPrefix;
+        _pool1Password = preferences.Pool1Password;
+        _pool2Url = preferences.Pool2Url;
+        _pool2WorkerPrefix = preferences.Pool2WorkerPrefix;
+        _pool2Password = preferences.Pool2Password;
+        _pool3Url = preferences.Pool3Url;
+        _pool3WorkerPrefix = preferences.Pool3WorkerPrefix;
+        _pool3Password = preferences.Pool3Password;
+        _poolWorkerTemplate = preferences.PoolWorkerTemplate;
+        foreach (var rule in preferences.DataCenterPoolRules)
+        {
+            rule.PropertyChanged += DataCenterPoolRule_PropertyChanged;
+            DataCenterPoolRules.Add(rule);
+        }
+        DataCenterPoolRules.CollectionChanged += DataCenterPoolRules_CollectionChanged;
         _scanConcurrency = preferences.ScanConcurrency;
         _probeTimeoutSeconds = preferences.ProbeTimeoutSeconds;
         _onlySuccess = preferences.OnlySuccess;
@@ -639,7 +670,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void SetDeviceFilter(string filter)
     {
-        ActiveDeviceFilter = filter is "Online" or "Selected" or "ZeroHash" or "LowHash" or "Hashboards:0" or "Hashboards:1" or "Hashboards:2" or "Hashboards:3" or
+        ActiveDeviceFilter = filter is "Online" or "Selected" or "ZeroHash" or "LowHash" or "PoolsMismatch" or "Hashboards:0" or "Hashboards:1" or "Hashboards:2" or "Hashboards:3" or
             "Fans:1" or "Fans:2" or "Fans:3" or "Fans:4" ? filter : "Online";
     }
 
@@ -653,6 +684,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             "Selected" => _gridSelection.Contains(row),
             "ZeroHash" => row.Snapshot.HashrateThs == 0,
             "LowHash" => IsLowHashrate(row),
+            "PoolsMismatch" => IsPoolConfigurationMismatch(row),
             "Hashboards:0" => HasHashboardCount(row, 0),
             "Hashboards:1" => HasHashboardCount(row, 1),
             "Hashboards:2" => HasHashboardCount(row, 2),
@@ -668,6 +700,29 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private int CountHashboards(int count) => Devices.Count(row => HasHashboardCount(row, count));
     private int CountFans(int count) => Devices.Count(row => HasFanCount(row, count));
+
+    private bool IsPoolConfigurationMismatch(DeviceRow row)
+    {
+        if (row.Snapshot.Error is not null || !HasPoolSettingsFor(row.Snapshot.Address)) return false;
+        try
+        {
+            var expected = ResolvePools(row.Snapshot.Address);
+            if (expected.Count != row.Snapshot.Pools.Count) return true;
+            for (var index = 0; index < expected.Count; index++)
+                if (!string.Equals(expected[index].Url, row.Snapshot.Pools[index].Url, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(expected[index].Worker, row.Snapshot.Pools[index].Worker, StringComparison.Ordinal))
+                    return true;
+            return false;
+        }
+        catch (Exception error) when (error is ArgumentException or FormatException) { return true; }
+    }
+
+    private bool HasPoolSettingsFor(IPAddress address)
+    {
+        var rule = DataCenterPoolRules.FirstOrDefault(item => item.Number == PoolWorkerNaming.GetDataCenterNumber(address));
+        return (rule?.UsePool1Override ?? false) || (rule?.UsePool2Override ?? false) || (rule?.UsePool3Override ?? false) ||
+               !string.IsNullOrWhiteSpace(Pool1Url) || !string.IsNullOrWhiteSpace(Pool2Url) || !string.IsNullOrWhiteSpace(Pool3Url);
+    }
 
     private bool IsLowHashrate(DeviceRow row) => row.Snapshot.Error is null &&
         TryParseLowHashrateThreshold(LowHashrateThresholdText, out var threshold) &&
@@ -690,7 +745,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             nameof(HashboardZeroCount), nameof(HashboardOneOfThreeCount), nameof(HashboardTwoOfThreeCount), nameof(HashboardThreeOfThreeCount),
             nameof(FanOneOfFourCount), nameof(FanTwoOfFourCount), nameof(FanThreeOfFourCount), nameof(FanFourOfFourCount),
-            nameof(ZeroHashrateCount), nameof(LowHashrateCount)
+            nameof(ZeroHashrateCount), nameof(LowHashrateCount), nameof(PoolMismatchCount)
         })
             PropertyChanged?.Invoke(this, new(propertyName));
     }
@@ -814,6 +869,84 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    private void SetPoolPreference(ref string field, string? value, string propertyName)
+    {
+        value ??= "";
+        if (field == value) return;
+        field = value;
+        PropertyChanged?.Invoke(this, new(propertyName));
+        SaveLocalPreferences();
+        DeviceView.Refresh();
+        NotifyDeviceFilterCounts();
+    }
+
+    private void AddDataCenterPoolRule()
+    {
+        var used = DataCenterPoolRules.Select(rule => rule.Number).ToHashSet();
+        var number = Enumerable.Range(0, 128).FirstOrDefault(candidate => !used.Contains(candidate), -1);
+        if (number < 0) { Status = "Все номера ЦОДов (0–127) уже заведены."; return; }
+        var rule = new DataCenterPoolRule { Number = number };
+        DataCenterPoolRules.Add(rule);
+        SelectedDataCenterPoolRule = rule;
+    }
+
+    private void RemoveSelectedDataCenterPoolRule()
+    {
+        if (SelectedDataCenterPoolRule is not { } rule) return;
+        DataCenterPoolRules.Remove(rule);
+        SelectedDataCenterPoolRule = null;
+    }
+
+    private void DataCenterPoolRules_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems is not null)
+            foreach (DataCenterPoolRule rule in e.OldItems) rule.PropertyChanged -= DataCenterPoolRule_PropertyChanged;
+        if (e.NewItems is not null)
+            foreach (DataCenterPoolRule rule in e.NewItems) rule.PropertyChanged += DataCenterPoolRule_PropertyChanged;
+        SaveLocalPreferences();
+        DeviceView.Refresh();
+        NotifyDeviceFilterCounts();
+    }
+
+    private void DataCenterPoolRule_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        SaveLocalPreferences();
+        DeviceView.Refresh();
+        NotifyDeviceFilterCounts();
+    }
+
+    private List<ResolvedPool> ResolvePools(IPAddress address)
+    {
+        var dataCenterNumber = PoolWorkerNaming.GetDataCenterNumber(address);
+        var matchingRules = DataCenterPoolRules.Where(item => item.Number == dataCenterNumber).ToArray();
+        if (matchingRules.Length > 1) throw new FormatException($"Для ЦОДа {dataCenterNumber} заведено несколько правил.");
+        var rule = matchingRules.FirstOrDefault();
+        var poolInputs = new[]
+        {
+            (Label: "Пул 1", Url: Pool1Url, Prefix: Pool1WorkerPrefix, Password: Pool1Password, Override: rule?.UsePool1Override ?? false,
+                RuleUrl: rule?.Pool1Url ?? "", RulePrefix: rule?.Pool1WorkerPrefix ?? "", RulePassword: rule?.Pool1Password ?? ""),
+            (Label: "Пул 2", Url: Pool2Url, Prefix: Pool2WorkerPrefix, Password: Pool2Password, Override: rule?.UsePool2Override ?? false,
+                RuleUrl: rule?.Pool2Url ?? "", RulePrefix: rule?.Pool2WorkerPrefix ?? "", RulePassword: rule?.Pool2Password ?? ""),
+            (Label: "Пул 3", Url: Pool3Url, Prefix: Pool3WorkerPrefix, Password: Pool3Password, Override: rule?.UsePool3Override ?? false,
+                RuleUrl: rule?.Pool3Url ?? "", RulePrefix: rule?.Pool3WorkerPrefix ?? "", RulePassword: rule?.Pool3Password ?? "")
+        };
+        var template = string.IsNullOrWhiteSpace(rule?.WorkerTemplate) ? PoolWorkerTemplate : rule!.WorkerTemplate;
+        var resolved = new List<ResolvedPool>(3);
+        foreach (var input in poolInputs)
+        {
+            var url = input.Override ? input.RuleUrl.Trim() : input.Url.Trim();
+            var prefix = input.Override ? input.RulePrefix.Trim() : input.Prefix.Trim();
+            var password = input.Override ? input.RulePassword : input.Password;
+            if (string.IsNullOrWhiteSpace(url)) continue;
+            if (string.IsNullOrWhiteSpace(prefix)) throw new FormatException($"{input.Label}: укажите базовую часть worker.");
+            if (!Uri.TryCreate(url, UriKind.Absolute, out _)) throw new FormatException($"{input.Label}: проверьте полный Stratum URL.");
+            var worker = PoolWorkerNaming.Build(prefix, template, address);
+            resolved.Add(new(input.Label, url, worker, password));
+        }
+        if (resolved.Count == 0) throw new FormatException("Для этого ASIC не настроен ни один пул.");
+        return resolved;
+    }
+
     private void SaveLocalPreferences() => ApplicationPreferencesStore.Save(new ApplicationPreferences
     {
         ScanConcurrency = ScanConcurrency,
@@ -831,8 +964,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
             Label = range.Label,
             StartAddress = range.StartAddress,
             EndAddress = range.EndAddress
-        }).ToList()
+        }).ToList(),
+        PoolWorkerTemplate = PoolWorkerTemplate,
+        Pool1Url = Pool1Url,
+        Pool1WorkerPrefix = Pool1WorkerPrefix,
+        Pool1Password = Pool1Password,
+        Pool2Url = Pool2Url,
+        Pool2WorkerPrefix = Pool2WorkerPrefix,
+        Pool2Password = Pool2Password,
+        Pool3Url = Pool3Url,
+        Pool3WorkerPrefix = Pool3WorkerPrefix,
+        Pool3Password = Pool3Password,
+        DataCenterPoolRules = DataCenterPoolRules.ToList()
     });
+
+    private sealed record ResolvedPool(string Label, string Url, string Worker, string Password);
 
     private void CreateTableProfile()
     {
@@ -1317,40 +1463,54 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         var targets = SelectedDevices();
         if (targets.Count == 0) { Status = "Выберите онлайн-устройства в таблице (Ctrl/Shift) для операции."; return; }
-        var poolInputs = new[]
+        var resolvedByIp = new Dictionary<string, List<ResolvedPool>>(StringComparer.Ordinal);
+        var previewRows = new List<PoolApplyPreviewRow>(targets.Count);
+        foreach (var device in targets)
         {
-            (Label: "Пул 1", Url: Pool1Url.Trim(), WorkerPrefix: Pool1WorkerPrefix.Trim(), Password: Pool1Password),
-            (Label: "Пул 2", Url: Pool2Url.Trim(), WorkerPrefix: Pool2WorkerPrefix.Trim(), Password: Pool2Password),
-            (Label: "Пул 3", Url: Pool3Url.Trim(), WorkerPrefix: Pool3WorkerPrefix.Trim(), Password: Pool3Password)
-        };
-        if (string.IsNullOrWhiteSpace(poolInputs[0].Url) || string.IsNullOrWhiteSpace(poolInputs[0].WorkerPrefix))
-        { Status = "Для пула 1 укажите адрес и базовую часть worker."; return; }
-        if (poolInputs.Any(pool => string.IsNullOrWhiteSpace(pool.Url) != string.IsNullOrWhiteSpace(pool.WorkerPrefix)))
-        { Status = "Для каждого заполненного пула укажите и адрес, и базовую часть worker."; return; }
-        var configuredPools = poolInputs.Where(pool => !string.IsNullOrWhiteSpace(pool.Url)).ToArray();
-        if (configuredPools.Any(pool => !Uri.TryCreate(pool.Url, UriKind.Absolute, out _)))
-        { Status = "Проверьте адреса пулов: ожидается полный Stratum URL."; return; }
+            List<ResolvedPool> pools;
+            try { pools = ResolvePools(device.Snapshot.Address); }
+            catch (Exception error) when (error is FormatException or ArgumentException)
+            {
+                Status = $"Настройка пулов для {device.Ip}: {error.Message}";
+                return;
+            }
+            if (pools.All(pool => pool.Label != "Пул 1"))
+            {
+                Status = $"Для {device.Ip} не задан основной Пул 1. Укажите его в общих настройках или исключении ЦОДа.";
+                return;
+            }
+            resolvedByIp[device.Ip] = pools;
+            previewRows.Add(new PoolApplyPreviewRow
+            {
+                Ip = device.Ip,
+                DataCenterNumber = PoolWorkerNaming.GetDataCenterNumber(device.Snapshot.Address),
+                Pool1 = FormatPoolPreview(pools, "Пул 1"),
+                Pool2 = FormatPoolPreview(pools, "Пул 2"),
+                Pool3 = FormatPoolPreview(pools, "Пул 3")
+            });
+        }
 
-        var preview = BuildLimitedPreview(
-                          "ПРЕДПРОСМОТР · Назначение пулов", targets.Count,
-                          targets.Select(device =>
-                              $"{device.Ip}:\n" + string.Join("\n", configuredPools.Select(pool =>
-                                  $"{pool.Label}: {pool.Url} · worker {PoolWorkerNaming.Build(pool.WorkerPrefix, device.Snapshot.Address)}"))), 5) +
-                      "\n\nБудет обновлена единственная существующая группа; если групп 0 или больше 1, устройство будет пропущено. Название существующей группы не меняется. Пароли не показываются в предпросмотре. Порядок пулов передаётся API, но сам по себе не гарантирует failover. Проверка выполняется повторным чтением URL/worker. Продолжить?";
-        if (ConfirmBatch?.Invoke(preview) != true) { Status = "Операция отменена."; return; }
+        var includedIps = ConfirmPoolBatch?.Invoke(previewRows);
+        if (includedIps is null) { Status = "Операция отменена."; return; }
+        var includeSet = includedIps.ToHashSet(StringComparer.Ordinal);
+        targets = targets.Where(device => includeSet.Contains(device.Ip)).ToList();
+        if (targets.Count == 0) { Status = "В предпросмотре не оставлено устройств для применения."; return; }
 
         await RunBatchAsync(targets, async row =>
         {
-            var endpoints = configuredPools.Select(pool => new PoolEndpoint(
-                pool.Label,
-                pool.Url,
-                PoolWorkerNaming.Build(pool.WorkerPrefix, row.Snapshot.Address),
-                pool.Password)).ToArray();
+            var endpoints = resolvedByIp[row.Ip].Select(pool => new PoolEndpoint(pool.Label, pool.Url, pool.Worker, pool.Password)).ToArray();
             var profile = new PoolProfile("", endpoints[0], endpoints.Skip(1).ToArray());
             var result = await _api.ApplyPoolProfileAsync(IPAddress.Parse(row.Ip), CurrentCredentials(), profile, CancellationToken.None);
             row.Operation = result.Success ? "Пулы подтверждены" : result.Message;
             return result;
         });
+    }
+
+    private static string FormatPoolPreview(IReadOnlyList<ResolvedPool> pools, string label)
+    {
+        var pool = pools.FirstOrDefault(item => item.Label == label);
+        if (pool is null) return "—";
+        return $"{pool.Url}\n{pool.Worker}\nпароль: {(string.IsNullOrEmpty(pool.Password) ? "не задан" : "задан; скрыт")}";
     }
 
     private async Task ApplyTargetAsync()

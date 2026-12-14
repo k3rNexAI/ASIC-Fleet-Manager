@@ -36,6 +36,13 @@ Assert(BraiinsMinerDetailsParser.ReadModel(camelCaseMinerDetailsDocument.RootEle
 
 var worker = PoolWorkerNaming.Build("ExpAP.05x", IPAddress.Parse("10.1.10.34"));
 Assert(worker == "ExpAP.05x10x34", "К базовой части worker должны добавляться третий и четвёртый октеты ASIC в формате XxY без точки.");
+Assert(PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.10.2")) == 5 &&
+       PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.11.254")) == 5 &&
+       PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.12.1")) == 6 &&
+       PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.42.1")) == 21,
+    "DC number must be the integer quotient of the third IPv4 octet divided by two.");
+Assert(PoolWorkerNaming.Build("ExpAP.05x", "{prefix}dc{dc}-{ip3}x{ip4}", IPAddress.Parse("10.1.42.7")) == "ExpAP.05xdc21-42x7",
+    "Worker templates must substitute prefix, DC number, and third/fourth IPv4 octets.");
 Assert(PoolWorkerNaming.RemoveAddressSuffix(worker, IPAddress.Parse("10.1.10.34")) == "ExpAP.05x" &&
        PoolWorkerNaming.RemoveAddressSuffix("custom-worker", IPAddress.Parse("10.1.10.34")) == "custom-worker",
     "При копировании worker должен сниматься только совпадающий IP-суффикс.");
@@ -283,6 +290,9 @@ var tableProfilesStore = File.ReadAllText(Path.Combine(repositoryRoot, "src", "A
 var tableProfileModel = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "DeviceTableProfile.cs"));
 var applicationPreferencesStore = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "Infrastructure", "ApplicationPreferencesStore.cs"));
 var mainViewModelSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "ViewModels", "MainViewModel.cs"));
+var poolNamingSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager.Core", "Domain", "PoolWorkerNaming.cs"));
+var poolPreviewXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "PoolsBatchPreviewWindow.xaml"));
+var poolPreviewCodeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "PoolsBatchPreviewWindow.xaml.cs"));
 var dataGridColumnsStart = mainWindowXaml.IndexOf("<DataGrid.Columns>", StringComparison.Ordinal);
 var dataGridColumnsEnd = dataGridColumnsStart >= 0
     ? mainWindowXaml.IndexOf("</DataGrid.Columns>", dataGridColumnsStart, StringComparison.Ordinal)
@@ -376,7 +386,7 @@ Assert(mainWindowXaml.Contains("− Удалить", StringComparison.Ordinal) &
 Assert(mainWindowXaml.Contains("TabStripPlacement=\"Left\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("<Setter Property=\"Width\" Value=\"106\" />", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("<Setter Property=\"Height\" Value=\"34\" />", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("Columns=\"12\" Rows=\"1\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Columns=\"13\" Rows=\"1\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("FilterOnlineButton", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("FilterSelectedButton", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("FilterHashboardZeroButton", StringComparison.Ordinal) &&
@@ -391,14 +401,14 @@ Assert(mainWindowXaml.Contains("TabStripPlacement=\"Left\"", StringComparison.Or
        !mainWindowXaml.Contains("FilterErrorsButton", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("DeviceFilterButton_OnClick", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("DeviceView.Filter = FilterDevice", StringComparison.Ordinal) &&
-       mainViewModelSource.Contains("filter is \"Online\" or \"Selected\"", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("filter is \"Online\" or \"Selected\" or \"ZeroHash\" or \"LowHash\" or \"PoolsMismatch\"", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("\"Selected\" => _gridSelection.Contains(row)", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("OnlySuccess || isOnline || ActiveDeviceFilter == \"Selected\"", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("TotalHashboardCount == 3", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("TotalFanCount == 4", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("DeviceFilterButtonStyle", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("_deviceFilterButtons", StringComparison.Ordinal),
-    "Все десять компактных фильтров стоят в одной строке; фильтр Выбрано ограничивает таблицу строго выбранными устройствами.");
+    "Все тринадцать компактных фильтров стоят в одной строке; фильтр Выбрано ограничивает таблицу строго выбранными устройствами.");
 Assert(mainWindowXaml.Contains("Header=\"Пулы\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Header=\"Target\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Header=\"Тюнер\"", StringComparison.Ordinal) &&
@@ -447,11 +457,25 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.19</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.20</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
     "Единственный источник версии должен быть csproj Version, а версия сборки отображается в заголовке окна.");
+Assert(poolNamingSource.Contains("octets[2] / 2", StringComparison.Ordinal) &&
+       poolNamingSource.Contains("{prefix}", StringComparison.Ordinal) &&
+       poolNamingSource.Contains("{dc}", StringComparison.Ordinal) &&
+       poolNamingSource.Contains("{ip3}", StringComparison.Ordinal) &&
+       poolNamingSource.Contains("{ip4}", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("CryptProtectData", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("CryptUnprotectData", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("dpapi:", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Для ЦОДа {dataCenterNumber} заведено несколько правил.", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("ConfirmPoolBatch?.Invoke(previewRows)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("targets = targets.Where(device => includeSet.Contains(device.Ip))", StringComparison.Ordinal) &&
+       poolPreviewXaml.Contains("Binding=\"{Binding Included, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}\"", StringComparison.Ordinal) &&
+       poolPreviewCodeBehind.Contains("row.Included", StringComparison.Ordinal),
+    "DC mapping/template tokens, DPAPI-protected pool passwords, duplicate-rule reporting, and editable per-operation pool preview must remain available.");
 Assert(preferencesSource.Contains("ColumnWidths", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("CaptureColumnWidths", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("ApplyColumnWidths", StringComparison.Ordinal) &&
@@ -617,7 +641,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.19 version source/title, scan duration, table profiles, dynamic Pool/Worker column position restoration, and one-click range interaction regressions.");
+Console.WriteLine("PASS: 0.4.20 version source/title, scan duration, table profiles, dynamic Pool/Worker column position restoration, and one-click range interaction regressions.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
