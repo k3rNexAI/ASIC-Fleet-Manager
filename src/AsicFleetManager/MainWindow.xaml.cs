@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using AsicFleetManager.Core.Services;
 using AsicFleetManager.Infrastructure;
 using AsicFleetManager.ViewModels;
@@ -23,10 +24,12 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, Button> _deviceFilterButtons;
     private ScanRangeListRow? _requestedRangeScroll;
     private DataGridColumn? _operationColumn;
+    private bool _columnOrderCaptureQueued;
 
     public MainWindow()
     {
         InitializeComponent();
+        DeviceGrid.ColumnDisplayIndexChanged += DeviceGrid_OnColumnDisplayIndexChanged;
         _deviceFilterButtons = new(StringComparer.Ordinal)
         {
             ["Online"] = FilterOnlineButton,
@@ -225,8 +228,22 @@ public partial class MainWindow : Window
     private void CaptureColumnDisplayOrder()
     {
         var currentKeys = DeviceGrid.Columns.OrderBy(column => column.DisplayIndex).Select(ColumnKey);
-        _viewModel.TableSettings.ColumnDisplayOrder = ColumnLayoutOrderMerger.Merge(
-            _viewModel.TableSettings.ColumnDisplayOrder, currentKeys);
+        var mergedOrder = ColumnLayoutOrderMerger.Merge(_viewModel.TableSettings.ColumnDisplayOrder, currentKeys);
+        if (mergedOrder.Count == _viewModel.TableSettings.ColumnDisplayOrder.Count &&
+            mergedOrder.All(pair => _viewModel.TableSettings.ColumnDisplayOrder.TryGetValue(pair.Key, out var value) && value == pair.Value))
+            return;
+        _viewModel.TableSettings.ColumnDisplayOrder = mergedOrder;
+    }
+
+    private void DeviceGrid_OnColumnDisplayIndexChanged(object? sender, DataGridColumnEventArgs e)
+    {
+        if (_columnOrderCaptureQueued) return;
+        _columnOrderCaptureQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+        {
+            _columnOrderCaptureQueued = false;
+            CaptureColumnDisplayOrder();
+        }));
     }
 
     private static string ColumnKey(DataGridColumn column) => column.SortMemberPath ?? column.Header?.ToString() ?? "";

@@ -59,16 +59,20 @@ Assert(BraiinsPoolGroupsParser.Parse(camelWrappedPoolDocument.RootElement).Singl
 
 var savedColumnOrder = new Dictionary<string, int>(StringComparer.Ordinal)
 {
-    ["PoolUrl:0"] = 0,
-    ["IpSortKey"] = 1,
-    ["Status"] = 2,
-    ["PoolWorker:0"] = 3,
-    ["Model"] = 4
+    ["IpSortKey"] = 0,
+    ["PoolUrl:0"] = 1,
+    ["PoolWorker:0"] = 2,
+    ["TargetSortValue"] = 3,
+    ["Status"] = 4
 };
-var partialColumnOrder = ColumnLayoutOrderMerger.Merge(savedColumnOrder, ["IpSortKey", "Status", "Model"]);
-Assert(partialColumnOrder.OrderBy(pair => pair.Value).Select(pair => pair.Key)
-           .SequenceEqual(["PoolUrl:0", "IpSortKey", "Status", "PoolWorker:0", "Model"]),
-    "Temporarily absent Pool/Worker columns must retain their saved positions so they can be restored when recreated.");
+var staticStartupOrder = savedColumnOrder.Where(pair => pair.Key is "IpSortKey" or "TargetSortValue" or "Status")
+    .OrderBy(pair => pair.Value).Select(pair => pair.Key).ToArray();
+var partialColumnOrder = ColumnLayoutOrderMerger.Merge(savedColumnOrder, staticStartupOrder);
+var recreatedColumnOrder = ColumnLayoutOrderMerger.Merge(partialColumnOrder,
+    ["IpSortKey", "PoolUrl:0", "PoolWorker:0", "TargetSortValue", "Status"]);
+Assert(recreatedColumnOrder.OrderBy(pair => pair.Value).Select(pair => pair.Key)
+           .SequenceEqual(["IpSortKey", "PoolUrl:0", "PoolWorker:0", "TargetSortValue", "Status"]),
+    "Pool/Worker columns placed before Target must remain there after a static-only startup and dynamic recreation.");
 
 const string statsJson = """{"miner_stats":{"real_hashrate":{"last_5s":{"gigahash_per_second":125000},"last_5m":{"gigahash_per_second":118750}}}}""";
 using var statsDocument = JsonDocument.Parse(statsJson);
@@ -443,7 +447,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.18</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.19</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -459,6 +463,8 @@ Assert(preferencesSource.Contains("ColumnWidths", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("changedProperty == nameof(DeviceTablePreferences.ColumnWidths)", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("changedProperty == nameof(DeviceTablePreferences.ColumnDisplayOrder)", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("ColumnLayoutOrderMerger.Merge(", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("DeviceGrid.ColumnDisplayIndexChanged += DeviceGrid_OnColumnDisplayIndexChanged", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("DispatcherPriority.ContextIdle", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("new Dictionary<string, double>(_viewModel.TableSettings.ColumnWidths, StringComparer.Ordinal)", StringComparison.Ordinal) &&
        tableProfileModel.Contains("public string Name", StringComparison.Ordinal) &&
        tableProfilesStore.Contains("device-table-profiles.json", StringComparison.Ordinal) &&
@@ -611,7 +617,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.18 version source/title, scan duration, table profiles, dynamic Pool/Worker column position restoration, and one-click range interaction regressions.");
+Console.WriteLine("PASS: 0.4.19 version source/title, scan duration, table profiles, dynamic Pool/Worker column position restoration, and one-click range interaction regressions.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
