@@ -219,6 +219,9 @@ public sealed record SmartRangeSelectionSummary(string RangeDescription, int Sel
 /// <summary>Сканирование и пакетное управление ASIC через Braiins Public REST API.</summary>
 public sealed class MainViewModel : INotifyPropertyChanged
 {
+    private const int ScanUiBatchSize = 128;
+    private const int ScanFilterCountBatchSize = 512;
+    private static readonly TimeSpan ScanProgressInterval = TimeSpan.FromMilliseconds(250);
     private readonly IMinerApiClient _api = new BraiinsRestApiClient();
     private readonly HashSet<DeviceRow> _gridSelection = [];
     private CancellationTokenSource? _scanCancellation;
@@ -812,11 +815,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!HasPoolSettingsFor(row.Snapshot.Address)) return false;
         try
         {
-            var expected = ResolvePools(row.Snapshot.Address);
+            var expected = ResolvePoolUrls(row.Snapshot.Address);
             if (expected.Count != actual.Count) return true;
             for (var index = 0; index < expected.Count; index++)
-                if (!string.Equals(expected[index].Url, actual[index].Url, StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(expected[index].Worker, actual[index].Worker, StringComparison.Ordinal))
+                if (!string.Equals(expected[index], actual[index].Url, StringComparison.OrdinalIgnoreCase))
                     return true;
             return false;
         }
@@ -1074,6 +1076,30 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return resolved;
     }
 
+    private List<string> ResolvePoolUrls(IPAddress address)
+    {
+        var dataCenterNumber = PoolWorkerNaming.GetDataCenterNumber(address);
+        var matchingRules = DataCenterPoolRules.Where(item => item.Number == dataCenterNumber).ToArray();
+        if (matchingRules.Length > 1) throw new FormatException($"Для ЦОДа {dataCenterNumber} заведено несколько правил.");
+        var rule = matchingRules.FirstOrDefault();
+        var poolInputs = new[]
+        {
+            (Url: Pool1Url, Override: rule?.UsePool1Override ?? false, RuleUrl: rule?.Pool1Url ?? ""),
+            (Url: Pool2Url, Override: rule?.UsePool2Override ?? false, RuleUrl: rule?.Pool2Url ?? ""),
+            (Url: Pool3Url, Override: rule?.UsePool3Override ?? false, RuleUrl: rule?.Pool3Url ?? "")
+        };
+        var resolved = new List<string>(poolInputs.Length);
+        foreach (var input in poolInputs)
+        {
+            var url = input.Override ? input.RuleUrl.Trim() : input.Url.Trim();
+            if (string.IsNullOrWhiteSpace(url)) continue;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out _))
+                throw new FormatException("Проверьте полный Stratum URL в настройках пулов.");
+            resolved.Add(url);
+        }
+        return resolved;
+    }
+
     private void SaveLocalPreferences() => ApplicationPreferencesStore.Save(new ApplicationPreferences
     {
         ScanConcurrency = ScanConcurrency,
@@ -1272,8 +1298,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var scanToken = scanCancellation.Token;
         var processed = 0;
         var lastReported = 0;
+        var lastUiUpdateTimestamp = Stopwatch.GetTimestamp();
+        var progressFlushInProgress = 0;
 
-        async Task FlushProgressAsync(int completedCount)
+        bool ShouldFlushProgress(int completedCount)
+        {
+            var now = Stopwatch.GetTimestamp();
+            var batchDue = completedCount == Total || completedCount % ScanUiBatchSize == 0;
+            if (!batchDue && Stopwatch.GetElapsedTime(Interlocked.Read(ref lastUiUpdateTimestamp), now) < ScanProgressInterval)
+                return false;
+            if (Interlocked.CompareExchange(ref progressFlushInProgress, 1, 0) != 0)
+                return false;
+            Interlocked.Exchange(ref lastUiUpdateTimestamp, now);
+            return true;
+        }
+
+        async Task FlushProgressAsync(int completedCount, bool refreshFilterCounts = false)
         {
             await updateGate.WaitAsync(CancellationToken.None);
             try
@@ -1282,18 +1322,29 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 var countToShow = lastReported;
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
-                    while (pendingUiRows.TryDequeue(out var row)) Devices.Add(row);
+                    var addedRows = 0;
+                    var addedOnlineRows = 0;
+                    while (pendingUiRows.TryDequeue(out var row))
+                    {
+                        Devices.Add(row);
+                        addedRows++;
+                        if (row.Snapshot.Error is null) addedOnlineRows++;
+                    }
                     Completed = countToShow;
-                    OnlineCount = Devices.Count(row => row.Snapshot.Error is null);
-                    FailedCount = Devices.Count - OnlineCount;
+                    OnlineCount += addedOnlineRows;
+                    FailedCount += addedRows - addedOnlineRows;
                     PropertyChanged?.Invoke(this, new(nameof(DeviceCount)));
-                    NotifyDeviceFilterCounts();
+                    if (refreshFilterCounts) NotifyDeviceFilterCounts();
                     ProgressPercent = Total == 0 ? 0 : Math.Min(100, countToShow * 100d / Total);
                     if (!scanToken.IsCancellationRequested)
                         Status = $"Сканирование: {countToShow}/{Total} · онлайн {OnlineCount}";
                 });
             }
-            finally { updateGate.Release(); }
+            finally
+            {
+                updateGate.Release();
+                Volatile.Write(ref progressFlushInProgress, 0);
+            }
         }
 
         async Task ScanWorkerAsync()
@@ -1324,8 +1375,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 resultRow.ApplyDisplayFormat(TableSettings);
                 pendingUiRows.Enqueue(resultRow);
                 var done = Interlocked.Increment(ref processed);
-                if (done % 8 == 0 || done == Total)
-                    await FlushProgressAsync(done);
+                if (ShouldFlushProgress(done))
+                    await FlushProgressAsync(done, done % ScanFilterCountBatchSize == 0 || done == Total);
             }
         }
 
@@ -1333,7 +1384,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             var workerCount = Math.Min(concurrency, addresses.Length);
             await Task.WhenAll(Enumerable.Range(0, workerCount).Select(_ => ScanWorkerAsync()));
-            await FlushProgressAsync(processed);
+            await FlushProgressAsync(processed, refreshFilterCounts: true);
             scanTimer.Stop();
             Status = scanToken.IsCancellationRequested
                 ? $"Сканирование остановлено: проверено {Completed}/{Total}; найдено онлайн {OnlineCount}; прошло {FormatScanDuration(scanTimer.Elapsed)}."
@@ -1341,13 +1392,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         catch (OperationCanceledException) when (scanToken.IsCancellationRequested)
         {
-            await FlushProgressAsync(processed);
+            await FlushProgressAsync(processed, refreshFilterCounts: true);
             scanTimer.Stop();
             Status = $"Сканирование остановлено: проверено {Completed}/{Total}; найдено онлайн {OnlineCount}; прошло {FormatScanDuration(scanTimer.Elapsed)}.";
         }
         catch (Exception error)
         {
-            await FlushProgressAsync(processed);
+            await FlushProgressAsync(processed, refreshFilterCounts: true);
             scanTimer.Stop();
             Status = $"Ошибка сканирования за {FormatScanDuration(scanTimer.Elapsed)}: {SafeMessage(error)}";
         }

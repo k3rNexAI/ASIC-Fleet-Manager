@@ -414,7 +414,13 @@ Assert(mainWindowXaml.Contains("TabStripPlacement=\"Left\"", StringComparison.Or
        mainViewModelSource.Contains("filter is \"Online\" or \"Selected\" or \"ZeroHash\" or \"LowHash\" or \"PoolsMismatch\"", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("actual.Count == 0", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("PoolWorkerNaming.HasCanonicalAddressSuffix", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("PoolWorkerNaming.HasCanonicalAddressSuffix(pool.Worker, row.Snapshot.Address)", StringComparison.Ordinal) &&
+       !mainViewModelSource.Contains("expected[index].Worker", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("Interval = TimeSpan.FromMilliseconds(350)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("ScanUiBatchSize = 128", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("ScanFilterCountBatchSize = 512", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("OnlineCount += addedOnlineRows", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("FailedCount += addedRows - addedOnlineRows", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("\"Selected\" => _gridSelection.Contains(row)", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("OnlySuccess || isOnline || ActiveDeviceFilter == \"Selected\"", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("TotalHashboardCount == 3", StringComparison.Ordinal) &&
@@ -474,7 +480,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.23</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.24</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -695,7 +701,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.23 version source/title, scan duration, table profiles, dynamic Pool/Worker column position restoration, and one-click range interaction regressions.");
+Console.WriteLine("PASS: 0.4.24 version source/title, responsive scan batching, and table/range interaction regressions.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
