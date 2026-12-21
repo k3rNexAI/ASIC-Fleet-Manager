@@ -7,11 +7,11 @@ namespace AsicFleetManager.Core.Domain;
 public static class PoolWorkerNaming
 {
     /// <summary>
-    /// Добавляет к базовой части последние два октета IPv4 в формате XxY без разделителя-точки.
-    /// Например: ExpAP.05x + 10.1.10.34 = ExpAP.05x10x34.
+    /// Добавляет к базовой части номер ЦОДа, третий и четвёртый октеты IPv4.
+    /// Например: ExpAP + 10.1.10.125 = ExpAP.5x10x125.
     /// </summary>
     public static string Build(string workerPrefix, IPAddress minerAddress)
-        => Build(workerPrefix, "{prefix}{ip3}x{ip4}", minerAddress);
+        => Build(workerPrefix, "{prefix}.{dc}x{ip3}x{ip4}", minerAddress);
 
     /// <summary>Builds a worker from a template using {prefix}, {dc}, {ip3} and {ip4} tokens.</summary>
     public static string Build(string workerPrefix, string template, IPAddress minerAddress)
@@ -45,12 +45,30 @@ public static class PoolWorkerNaming
         return minerAddress.GetAddressBytes()[2] / 2;
     }
 
+    /// <summary>Checks the canonical worker suffix: .{dc}x{third-octet}x{fourth-octet}.</summary>
+    public static bool HasCanonicalAddressSuffix(string worker, IPAddress minerAddress)
+    {
+        ArgumentNullException.ThrowIfNull(worker);
+        ArgumentNullException.ThrowIfNull(minerAddress);
+        if (minerAddress.AddressFamily != AddressFamily.InterNetwork) return false;
+
+        var octets = minerAddress.GetAddressBytes();
+        var lastSeparator = worker.LastIndexOf('.');
+        if (lastSeparator <= 0) return false;
+        var expectedSuffix = $"{octets[2] / 2}x{octets[2]}x{octets[3]}";
+        return string.Equals(worker[(lastSeparator + 1)..], expectedSuffix, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Удаляет собственный адресный суффикс ASIC, если worker оканчивается на него.</summary>
     public static string RemoveAddressSuffix(string worker, IPAddress minerAddress)
     {
         ArgumentNullException.ThrowIfNull(worker);
+        ArgumentNullException.ThrowIfNull(minerAddress);
         var octets = minerAddress.GetAddressBytes();
         if (minerAddress.AddressFamily != AddressFamily.InterNetwork) return worker;
+        var canonicalSuffix = $".{octets[2] / 2}x{octets[2]}x{octets[3]}";
+        if (worker.EndsWith(canonicalSuffix, StringComparison.OrdinalIgnoreCase))
+            return worker[..^canonicalSuffix.Length];
         var suffix = $"{octets[2]}x{octets[3]}";
         return worker.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
             ? worker[..^suffix.Length]

@@ -9,6 +9,7 @@ using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Threading;
 using AsicFleetManager.Core.Domain;
 using AsicFleetManager.Core.Services;
 using AsicFleetManager.Infrastructure;
@@ -233,7 +234,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _pool3Url = "";
     private string _pool3WorkerPrefix = "";
     private string _pool3Password = "";
-    private string _poolWorkerTemplate = "{prefix}{ip3}x{ip4}";
+    private string _poolWorkerTemplate = "{prefix}.{dc}x{ip3}x{ip4}";
     private TargetMode _targetModeSelection = TargetMode.Power;
     private string _targetValueText = "3500";
     private bool _dpsEnabled;
@@ -288,6 +289,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _lowHashrateThresholdText = "100";
     private CancellationTokenSource? _liveMetricsCancellation;
     private int _hardwareTelemetryRefreshInProgress;
+    private DispatcherTimer? _poolSettingsDebounceTimer;
+    private bool _poolSettingsUpdatePending;
     private DeviceTableProfile? _selectedTableProfile;
     private string _tableProfileName = "";
 
@@ -799,14 +802,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private bool IsPoolConfigurationMismatch(DeviceRow row)
     {
-        if (row.Snapshot.Error is not null || !HasPoolSettingsFor(row.Snapshot.Address)) return false;
+        if (row.Snapshot.Error is not null) return false;
+        var actual = row.Snapshot.Pools;
+        if (actual.Count == 0 || actual.Any(pool => string.IsNullOrWhiteSpace(pool.Url) ||
+                string.IsNullOrWhiteSpace(pool.Worker) ||
+                !PoolWorkerNaming.HasCanonicalAddressSuffix(pool.Worker, row.Snapshot.Address)))
+            return true;
+
+        if (!HasPoolSettingsFor(row.Snapshot.Address)) return false;
         try
         {
             var expected = ResolvePools(row.Snapshot.Address);
-            if (expected.Count != row.Snapshot.Pools.Count) return true;
+            if (expected.Count != actual.Count) return true;
             for (var index = 0; index < expected.Count; index++)
-                if (!string.Equals(expected[index].Url, row.Snapshot.Pools[index].Url, StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(expected[index].Worker, row.Snapshot.Pools[index].Worker, StringComparison.Ordinal))
+                if (!string.Equals(expected[index].Url, actual[index].Url, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(expected[index].Worker, actual[index].Worker, StringComparison.Ordinal))
                     return true;
             return false;
         }
@@ -971,6 +981,29 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (field == value) return;
         field = value;
         PropertyChanged?.Invoke(this, new(propertyName));
+        SchedulePoolSettingsUpdate();
+    }
+
+    private void SchedulePoolSettingsUpdate()
+    {
+        _poolSettingsUpdatePending = true;
+        _poolSettingsDebounceTimer ??= CreatePoolSettingsDebounceTimer();
+        _poolSettingsDebounceTimer.Stop();
+        _poolSettingsDebounceTimer.Start();
+    }
+
+    private DispatcherTimer CreatePoolSettingsDebounceTimer()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        timer.Tick += (_, _) => FlushPendingPoolPreferenceUpdates();
+        return timer;
+    }
+
+    public void FlushPendingPoolPreferenceUpdates()
+    {
+        if (!_poolSettingsUpdatePending) return;
+        _poolSettingsDebounceTimer?.Stop();
+        _poolSettingsUpdatePending = false;
         SaveLocalPreferences();
         DeviceView.Refresh();
         NotifyDeviceFilterCounts();
@@ -1006,9 +1039,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void DataCenterPoolRule_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        SaveLocalPreferences();
-        DeviceView.Refresh();
-        NotifyDeviceFilterCounts();
+        SchedulePoolSettingsUpdate();
     }
 
     private List<ResolvedPool> ResolvePools(IPAddress address)

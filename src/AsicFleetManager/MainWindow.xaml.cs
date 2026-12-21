@@ -226,6 +226,7 @@ public partial class MainWindow : Window
     private void MainWindow_OnClosed(object? sender, EventArgs e)
     {
         _viewModel.StopLiveMetricsRefresh();
+        _viewModel.FlushPendingPoolPreferenceUpdates();
         CaptureColumnDisplayOrder();
         CaptureColumnWidths();
         DeviceTablePreferencesStore.Save(_viewModel.TableSettings);

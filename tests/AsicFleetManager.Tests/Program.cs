@@ -34,8 +34,11 @@ using var camelCaseMinerDetailsDocument = JsonDocument.Parse(camelCaseMinerDetai
 Assert(BraiinsMinerDetailsParser.ReadModel(camelCaseMinerDetailsDocument.RootElement) == "Whatsminer M30S",
     "Парсер модели должен принимать camelCase JSON-поля.");
 
-var worker = PoolWorkerNaming.Build("ExpAP.05x", IPAddress.Parse("10.1.10.34"));
-Assert(worker == "ExpAP.05x10x34", "К базовой части worker должны добавляться третий и четвёртый октеты ASIC в формате XxY без точки.");
+var worker = PoolWorkerNaming.Build("ExpAP", IPAddress.Parse("10.1.10.34"));
+Assert(worker == "ExpAP.5x10x34" &&
+       PoolWorkerNaming.Build("ExpAP", IPAddress.Parse("10.1.10.125")) == "ExpAP.5x10x125" &&
+       PoolWorkerNaming.Build("ExpAP", IPAddress.Parse("10.1.47.11")) == "ExpAP.23x47x11",
+    "Default workers must contain the DC number followed by the third and fourth IPv4 octets.");
 Assert(PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.10.2")) == 5 &&
        PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.11.254")) == 5 &&
        PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.12.1")) == 6 &&
@@ -43,7 +46,12 @@ Assert(PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.10.2")) == 5 &
     "DC number must be the integer quotient of the third IPv4 octet divided by two.");
 Assert(PoolWorkerNaming.Build("ExpAP.05x", "{prefix}dc{dc}-{ip3}x{ip4}", IPAddress.Parse("10.1.42.7")) == "ExpAP.05xdc21-42x7",
     "Worker templates must substitute prefix, DC number, and third/fourth IPv4 octets.");
-Assert(PoolWorkerNaming.RemoveAddressSuffix(worker, IPAddress.Parse("10.1.10.34")) == "ExpAP.05x" &&
+Assert(PoolWorkerNaming.HasCanonicalAddressSuffix("ExpAP.5x10x125", IPAddress.Parse("10.1.10.125")) &&
+       PoolWorkerNaming.HasCanonicalAddressSuffix("ExpAP.23x47x11", IPAddress.Parse("10.1.47.11")) &&
+       !PoolWorkerNaming.HasCanonicalAddressSuffix("ExpAP.5x10x11", IPAddress.Parse("10.1.10.125")) &&
+       !PoolWorkerNaming.HasCanonicalAddressSuffix("ExpAP.23x47x11", IPAddress.Parse("10.1.10.125")),
+    "Pool-worker identity suffix must encode floor(third IPv4 octet / 2), third octet and fourth octet.");
+Assert(PoolWorkerNaming.RemoveAddressSuffix(worker, IPAddress.Parse("10.1.10.34")) == "ExpAP" &&
        PoolWorkerNaming.RemoveAddressSuffix("custom-worker", IPAddress.Parse("10.1.10.34")) == "custom-worker",
     "При копировании worker должен сниматься только совпадающий IP-суффикс.");
 
@@ -404,6 +412,9 @@ Assert(mainWindowXaml.Contains("TabStripPlacement=\"Left\"", StringComparison.Or
        mainWindowCodeBehind.Contains("DeviceFilterButton_OnClick", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("DeviceView.Filter = FilterDevice", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("filter is \"Online\" or \"Selected\" or \"ZeroHash\" or \"LowHash\" or \"PoolsMismatch\"", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("actual.Count == 0", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("PoolWorkerNaming.HasCanonicalAddressSuffix", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Interval = TimeSpan.FromMilliseconds(350)", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("\"Selected\" => _gridSelection.Contains(row)", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("OnlySuccess || isOnline || ActiveDeviceFilter == \"Selected\"", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("TotalHashboardCount == 3", StringComparison.Ordinal) &&
@@ -463,7 +474,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-	Assert(csprojSource.Contains("<Version>0.4.22</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.23</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -677,14 +688,14 @@ Assert(batchConfirmationXaml.Contains("Content=\"Отмена\"", StringComparis
 
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
 Console.WriteLine("PASS: Braiins miner details model extraction from nested miner_identity.miner_model and camelCase payloads.");
-Console.WriteLine("PASS: per-miner worker suffix format (ExpAP.05x + 10.1.10.34 -> ExpAP.05x10x34).");
+Console.WriteLine("PASS: canonical DC/IP worker identity, mismatched worker detection, and empty-pool filter behavior.");
 Console.WriteLine("PASS: Braiins pool response parser (official top-level array and wrapped model).");
 Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay mode.");
 Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedicated button.");
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.22 version source/title, scan duration, table profiles, dynamic Pool/Worker column position restoration, and one-click range interaction regressions.");
+Console.WriteLine("PASS: 0.4.23 version source/title, scan duration, table profiles, dynamic Pool/Worker column position restoration, and one-click range interaction regressions.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

@@ -22,7 +22,7 @@ public sealed class ApplicationPreferences
     public bool MonitorMaxChipTemperature { get; set; } = true;
     public double LowHashrateThresholdThs { get; set; } = 100;
     public List<ScanRangePreference> ScanRanges { get; set; } = [];
-    public string PoolWorkerTemplate { get; set; } = "{prefix}{ip3}x{ip4}";
+    public string PoolWorkerTemplate { get; set; } = "{prefix}.{dc}x{ip3}x{ip4}";
     public string Pool1Url { get; set; } = "";
     public string Pool1WorkerPrefix { get; set; } = "";
     public string Pool1Password { get; set; } = "";
@@ -68,7 +68,9 @@ public static class ApplicationPreferencesStore
                 preferences.LowHashrateThresholdThs = 100;
             preferences.ScanRanges ??= [];
             preferences.DataCenterPoolRules ??= [];
-            preferences.PoolWorkerTemplate ??= "{prefix}{ip3}x{ip4}";
+            preferences.PoolWorkerTemplate ??= "{prefix}.{dc}x{ip3}x{ip4}";
+            if (preferences.PoolWorkerTemplate == "{prefix}{ip3}x{ip4}")
+                preferences.PoolWorkerTemplate = "{prefix}.{dc}x{ip3}x{ip4}";
             preferences.Pool1Url ??= "";
             preferences.Pool1WorkerPrefix ??= "";
             preferences.Pool1Password = UnprotectPasswordOrEmpty(preferences.Pool1Password ?? "");
@@ -80,6 +82,8 @@ public static class ApplicationPreferencesStore
             preferences.Pool3Password = UnprotectPasswordOrEmpty(preferences.Pool3Password ?? "");
             foreach (var rule in preferences.DataCenterPoolRules)
             {
+                if (rule.WorkerTemplate == "{prefix}{ip3}x{ip4}")
+                    rule.WorkerTemplate = "{prefix}.{dc}x{ip3}x{ip4}";
                 rule.Pool1Password = UnprotectPasswordOrEmpty(rule.Pool1Password);
                 rule.Pool2Password = UnprotectPasswordOrEmpty(rule.Pool2Password);
                 rule.Pool3Password = UnprotectPasswordOrEmpty(rule.Pool3Password);
