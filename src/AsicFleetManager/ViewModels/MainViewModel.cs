@@ -212,6 +212,9 @@ public sealed class DeviceRow : INotifyPropertyChanged
     }
 }
 
+/// <summary>Информационная сводка выделения по диапазону сканирования.</summary>
+public sealed record SmartRangeSelectionSummary(string RangeDescription, int SelectedCount, int OnlineCount);
+
 /// <summary>Сканирование и пакетное управление ASIC через Braiins Public REST API.</summary>
 public sealed class MainViewModel : INotifyPropertyChanged
 {
@@ -698,6 +701,67 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var row in selected) _gridSelection.Add(row);
         UpdateSelectedCount();
         if (ActiveDeviceFilter == "Selected") DeviceView.Refresh();
+    }
+
+    public IReadOnlyList<DeviceRow> GetSelectedDeviceRows() => _gridSelection.ToArray();
+
+    /// <summary>Диапазоны только описывают текущее выделение; они не фильтруют Smart-операцию.</summary>
+    public IReadOnlyList<SmartRangeSelectionSummary> BuildSmartRangeSelectionSummary()
+    {
+        var selected = GetSelectedDeviceRows();
+        var groups = new List<(string Description, HashSet<uint> Addresses, int Selected, int Online)>();
+        for (var index = 0; index < ScanRanges.Count; index++)
+        {
+            var range = ScanRanges[index];
+            if (string.IsNullOrWhiteSpace(range.StartAddress)) continue;
+            if (range.StartAddress.Contains('/') && !string.IsNullOrWhiteSpace(range.EndAddress)) continue;
+            var input = string.IsNullOrWhiteSpace(range.EndAddress)
+                ? range.StartAddress.Trim()
+                : $"{range.StartAddress.Trim()}~{range.EndAddress.Trim()}";
+            try
+            {
+                var addresses = IpAddressParser.ParseMany(input).Select(AddressSortKey).ToHashSet();
+                var label = string.IsNullOrWhiteSpace(range.Label) ? $"Диапазон {index + 1}" : range.Label.Trim();
+                var bounds = string.IsNullOrWhiteSpace(range.EndAddress)
+                    ? range.StartAddress.Trim()
+                    : $"{range.StartAddress.Trim()} – {range.EndAddress.Trim()}";
+                var suffix = range.IsEnabled ? "" : " [отключён]";
+                groups.Add(($"{label} · {bounds}{suffix}", addresses, 0, 0));
+            }
+            catch (Exception error) when (error is FormatException or ArgumentException or OverflowException)
+            {
+                // Invalid/partially edited ranges remain visible in the range list but cannot match devices.
+            }
+        }
+
+        var outsideSelected = 0;
+        var outsideOnline = 0;
+        foreach (var row in selected)
+        {
+            var key = AddressSortKey(row.Snapshot.Address);
+            var groupIndex = groups.FindIndex(group => group.Addresses.Contains(key));
+            if (groupIndex < 0)
+            {
+                outsideSelected++;
+                if (row.Snapshot.Error is null) outsideOnline++;
+                continue;
+            }
+
+            var group = groups[groupIndex];
+            groups[groupIndex] = (group.Description, group.Addresses, group.Selected + 1,
+                group.Online + (row.Snapshot.Error is null ? 1 : 0));
+        }
+
+        var summary = groups.Select(group => new SmartRangeSelectionSummary(group.Description, group.Selected, group.Online)).ToList();
+        if (outsideSelected > 0 || summary.Count == 0)
+            summary.Add(new("Вне текущих диапазонов сканирования", outsideSelected, outsideOnline));
+        return summary;
+    }
+
+    private static uint AddressSortKey(IPAddress address)
+    {
+        var bytes = address.GetAddressBytes();
+        return ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
     }
 
     public void SetDeviceFilter(string filter)
@@ -1474,13 +1538,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
             "Resume" => "Майнинг на выбранных устройствах будет возобновлён.",
             _ => "Устройства перезагрузятся и временно станут недоступны. Успешный ответ API подтверждает приём команды, но не факт завершения перезапуска."
         };
-        var smartBatchCount = (targets.Count + SmartActionBatchSize - 1) / SmartActionBatchSize;
         var preview = BuildLimitedPreview(title, targets.Count,
             targets.Select(row => $"• {row.Ip} — {row.Model}, BOS {row.Firmware}"), 8) +
             $"\n\n{impact}" +
-            (action is "Pause" or "Resume"
-                ? $"\n\nSmart {action}: {smartBatchCount} пач. до {SmartActionBatchSize} устройств; интервал между пачками — {SmartActionIntervalSeconds} сек.; максимум 4 одновременных запроса внутри пачки."
-                : "") +
             "\n\nПродолжить?";
         if (ConfirmBatch?.Invoke(preview) != true)
         {
@@ -1488,7 +1548,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return;
         }
 
-        var isSmartPauseResume = action is "Pause" or "Resume";
         await RunBatchAsync(targets, async row =>
         {
             var result = await execute(row.Snapshot.Address, CurrentCredentials(), CancellationToken.None);
@@ -1496,9 +1555,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 ? action == "Reboot" ? "Reboot принят API" : $"{action} принят API"
                 : result.Message;
             return result;
-        }, isSmartPauseResume ? SmartActionBatchSize : null,
-            isSmartPauseResume ? SmartActionIntervalSeconds : 0,
-            isSmartPauseResume);
+        });
+    }
+
+    public async Task RunSmartMinerActionAsync(string action, IReadOnlyList<DeviceRow> selectedRows, SmartQueueControl control)
+    {
+        if (action is not ("Pause" or "Resume")) throw new ArgumentOutOfRangeException(nameof(action));
+        var targets = selectedRows.Where(row => row.Snapshot.Error is null).ToArray();
+        if (targets.Length == 0)
+        {
+            Status = "В выделении нет онлайн-устройств для Smart Pause/Resume.";
+            return;
+        }
+
+        Func<IPAddress, MinerCredentials, CancellationToken, Task<DeviceOperationResult>> execute =
+            action == "Pause" ? _api.PauseAsync : _api.ResumeAsync;
+        await RunBatchAsync(targets, async row =>
+        {
+            var result = await execute(row.Snapshot.Address, CurrentCredentials(), CancellationToken.None);
+            row.Operation = result.Success ? $"{action} принят API" : result.Message;
+            return result;
+        }, SmartActionBatchSize, SmartActionIntervalSeconds, showBatchProgress: true, smartControl: control);
     }
 
     private async Task ApplyPoolsAsync()
@@ -1705,7 +1782,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     private async Task RunBatchAsync(IReadOnlyList<DeviceRow> targets, Func<DeviceRow, Task<DeviceOperationResult>> operation,
-        int? batchSize = null, int intervalSeconds = 0, bool showBatchProgress = false)
+        int? batchSize = null, int intervalSeconds = 0, bool showBatchProgress = false, SmartQueueControl? smartControl = null)
     {
         Completed = 0;
         Total = targets.Count;
@@ -1719,6 +1796,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var results = new ConcurrentBag<DeviceOperationResult>();
         for (var batchIndex = 0; batchIndex < batchCount; batchIndex++)
         {
+            if (smartControl is not null)
+            {
+                try { await smartControl.WaitUntilResumedAsync(); }
+                catch (OperationCanceledException) when (smartControl.IsStopped) { break; }
+            }
             var currentBatchNumber = batchIndex + 1;
             var batch = targets.Skip(batchIndex * effectiveBatchSize).Take(effectiveBatchSize).ToArray();
             var tasks = batch.Select(async row =>
@@ -1756,11 +1838,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (showBatchProgress && batchIndex + 1 < batchCount && intervalSeconds > 0)
             {
                 Status = $"Smart: пачка {currentBatchNumber}/{batchCount} завершена; пауза {intervalSeconds} сек. перед следующей…";
-                await Task.Delay(TimeSpan.FromSeconds(intervalSeconds));
+                try
+                {
+                    if (smartControl is null) await Task.Delay(TimeSpan.FromSeconds(intervalSeconds));
+                    else await smartControl.DelayWhileActiveAsync(TimeSpan.FromSeconds(intervalSeconds));
+                }
+                catch (OperationCanceledException) when (smartControl?.IsStopped == true) { break; }
             }
         }
         var succeeded = results.Count(item => item.Success);
-        Status = $"Операция завершена: {succeeded}/{targets.Count} успешно; ошибок/неподтверждённых результатов: {targets.Count - succeeded}.";
+        var processed = results.Count;
+        var failures = processed - succeeded;
+        var notStarted = targets.Count - processed;
+        Status = smartControl?.IsStopped == true
+            ? $"Smart остановлен: обработано {processed}/{targets.Count}; успешно {succeeded}; ошибок {failures}; не запускалось {notStarted}."
+            : $"Операция завершена: {succeeded}/{targets.Count} успешно; ошибок/неподтверждённых результатов: {failures}.";
     }
 
     private List<DeviceRow> SelectedDevices() =>

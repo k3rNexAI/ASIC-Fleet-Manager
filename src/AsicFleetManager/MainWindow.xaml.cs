@@ -428,6 +428,13 @@ public partial class MainWindow : Window
         settings.ShowDialog();
     }
 
+    private void SmartActionButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        var selectedRows = _viewModel.GetSelectedDeviceRows();
+        var rangeSummary = _viewModel.BuildSmartRangeSelectionSummary();
+        new SmartActionWindow(_viewModel, selectedRows, rangeSummary) { Owner = this }.ShowDialog();
+    }
+
     private void ApplyColumnWidths()
     {
         var savedWidths = _viewModel.TableSettings.ColumnWidths;

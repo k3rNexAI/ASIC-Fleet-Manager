@@ -45,8 +45,9 @@
           <Button Content="Стоп" Width="64" Height="25" Padding="5,1" Command="{Binding CancelScanCommand}" IsEnabled="{Binding IsScanning, Mode=OneWay}" />
           <Button Content="Настройки…" Width="102" Height="25" Padding="5,1" Click="SettingsButton_OnClick" ToolTip="Учётные данные, сканирование и таблица" />
           <Border Width="1" Height="19" Margin="5,0" Background="{StaticResource BorderBrush}" />
-          <Button Content="Smart Pause" Width="86" Height="25" Padding="3,1" Command="{Binding PauseDevicesCommand}" ToolTip="Приостановить майнинг на выбранных онлайн ASIC пачками с заданным интервалом" />
-          <Button Content="Smart Resume" Width="94" Height="25" Padding="3,1" Command="{Binding ResumeDevicesCommand}" ToolTip="Возобновить майнинг на выбранных онлайн ASIC пачками с заданным интервалом" />
+          <Button Content="Пауза" Width="62" Height="25" Padding="3,1" Command="{Binding PauseDevicesCommand}" ToolTip="Приостановить майнинг на выбранных онлайн ASIC обычной очередью" />
+          <Button Content="Резюм" Width="66" Height="25" Padding="3,1" Command="{Binding ResumeDevicesCommand}" ToolTip="Возобновить майнинг на выбранных онлайн ASIC обычной очередью" />
+          <Button Content="Smart…" Width="72" Height="25" Padding="3,1" Click="SmartActionButton_OnClick" ToolTip="Открыть Smart Pause/Resume с разбивкой выбранных устройств по диапазонам и управлением очередью" />
           <Button Content="Reboot" Width="68" Height="25" Padding="3,1" Command="{Binding RebootDevicesCommand}" ToolTip="Перезагрузить выбранные онлайн ASIC" />
           <Border Width="1" Height="19" Margin="5,0" Background="{StaticResource BorderBrush}" />
           <Button Content="+" Width="30" Height="25" Padding="0" Command="{Binding AddRangeCommand}" ToolTip="Добавить диапазон сканирования" />
