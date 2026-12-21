@@ -482,7 +482,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.26</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.27</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -525,20 +525,27 @@ Assert(preferencesSource.Contains("ColumnWidths", StringComparison.Ordinal) &&
     "Именованные профили должны сохранять ширины/порядок/видимость колонок, поддерживать CRUD и применять снимок настроек.");
 Assert(apiContractSource.Contains("Task<DeviceOperationResult> PauseAsync", StringComparison.Ordinal) &&
        apiContractSource.Contains("Task<DeviceOperationResult> ResumeAsync", StringComparison.Ordinal) &&
-       apiContractSource.Contains("Task<DeviceOperationResult> RestartBosminerAsync", StringComparison.Ordinal) &&
+       apiContractSource.Contains("Task<DeviceOperationResult> RestartBosminerAsync(", StringComparison.Ordinal) &&
+       apiContractSource.Contains("Action<DeviceOperationResult> onApiResponse", StringComparison.Ordinal) &&
        apiContractSource.Contains("Task<DeviceOperationResult> RebootAsync", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/actions/pause", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/actions/resume", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/actions/restart", StringComparison.Ordinal) &&
        apiClientSource.Contains("public async Task<DeviceOperationResult> RestartBosminerAsync", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/actions/reboot", StringComparison.Ordinal) &&
+       apiClientSource.Contains("_ = ObserveRestartBosminerResponseAsync(responseTask, host, onApiResponse)", StringComparison.Ordinal) &&
+       apiClientSource.Contains("ответ API ожидается в фоне", StringComparison.Ordinal) &&
        apiClientSource.Contains("response.RootElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False)", StringComparison.Ordinal) &&
-       apiClientSource.Contains("фактический перезапуск не проверяется", StringComparison.Ordinal) &&
+       apiClientSource.Contains("Команда могла быть выполнена", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("RunMinerActionAsync", StringComparison.Ordinal) &&
-       mainViewModelSource.Contains("RestartBosminerCommand = new(() => RunMinerActionAsync(\"RestartBosminer\", _api.RestartBosminerAsync)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RestartBosminerCommand = new(RunRestartBosminerAsync, () => !IsScanning && !IsRestartBosminerBusy)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("QueueRestartBosminerResponse(row, apiResult", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("dispatcher.BeginInvoke(new Action(() =>", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("ожидаются ответы API по {_pendingRestartApiResponses} ASIC", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Ответ API не подтверждает фактическое завершение перезапуска", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("RestartBosminerCommand.NotifyCanExecuteChanged()", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("RestartBosminerCommand.ExecutionFailed += HandleCommandFailure", StringComparison.Ordinal) &&
-       mainViewModelSource.Contains("Будет перезапущен процесс BOSminer на выбранных ASIC.", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Будет перезапущен процесс BOSminer на выбранных ASIC. Команды отправляются параллельно группами до 4 устройств", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("RunSmartMinerActionAsync", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("BuildLimitedPreview(title", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("Устройства перезагрузятся и временно станут недоступны.", StringComparison.Ordinal) &&
@@ -712,7 +719,8 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.26 version source/title, responsive scan batching, and table/range interaction regressions.");
+Console.WriteLine("PASS: 0.4.27 version source/title, responsive scan batching, and table/range interaction regressions.");
+Console.WriteLine("PASS: Restart BOSminer dispatch returns before REST completion, limits command-start concurrency to four, blocks duplicate dispatch, and updates each ASIC row asynchronously without claiming restart completion.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

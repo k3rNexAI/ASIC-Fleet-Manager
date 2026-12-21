@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -281,6 +282,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _smartActionIntervalSeconds = 5;
     private double _progressPercent;
     private bool _isScanning;
+    private bool _isRestartBosminerDispatching;
+    private int _pendingRestartApiResponses;
     private bool _onlySuccess = true;
     private bool _monitoringEnabled = true;
     private bool _monitorMinerStats = true;
@@ -463,6 +466,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
     public double ProgressPercent { get => _progressPercent; private set => Set(ref _progressPercent, value); }
+    public bool IsRestartBosminerBusy => _isRestartBosminerDispatching || _pendingRestartApiResponses > 0;
     public bool IsScanning
     {
         get => _isScanning;
@@ -623,7 +627,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ApplyCoolingCommand = new(ApplyCoolingAsync, () => !IsScanning);
         PauseDevicesCommand = new(() => RunMinerActionAsync("Pause", _api.PauseAsync), () => !IsScanning);
         ResumeDevicesCommand = new(() => RunMinerActionAsync("Resume", _api.ResumeAsync), () => !IsScanning);
-        RestartBosminerCommand = new(() => RunMinerActionAsync("RestartBosminer", _api.RestartBosminerAsync), () => !IsScanning);
+        RestartBosminerCommand = new(RunRestartBosminerAsync, () => !IsScanning && !IsRestartBosminerBusy);
         RebootDevicesCommand = new(() => RunMinerActionAsync("Reboot", _api.RebootAsync), () => !IsScanning);
         AddRangeCommand = new(AddRange);
         RemoveRangeCommand = new(RemoveSelectedRange, CanRemoveSelectedRange);
@@ -1616,14 +1620,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             "Pause" => "ПРЕДПРОСМОТР · Приостановить майнинг",
             "Resume" => "ПРЕДПРОСМОТР · Возобновить майнинг",
-            "RestartBosminer" => "ПРЕДПРОСМОТР · Restart BOSminer",
             _ => "ПРЕДПРОСМОТР · Перезагрузить устройства"
         };
         var impact = action switch
         {
             "Pause" => "Майнинг на выбранных устройствах будет остановлен до команды Resume.",
             "Resume" => "Майнинг на выбранных устройствах будет возобновлён.",
-            "RestartBosminer" => "Будет перезапущен процесс BOSminer на выбранных ASIC. Операционная система устройства не перезагрузится; майнинг временно прервётся.",
             _ => "Устройства перезагрузятся и временно станут недоступны. Успешный ответ API подтверждает приём команды, но не факт завершения перезапуска."
         };
         var preview = BuildLimitedPreview(title, targets.Count,
@@ -1643,12 +1645,120 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 ? action switch
                 {
                     "Reboot" => "Reboot принят API",
-                    "RestartBosminer" => "Restart BOSminer принят API",
                     _ => $"{action} принят API"
                 }
                 : result.Message;
             return result;
         });
+    }
+
+    private async Task RunRestartBosminerAsync()
+    {
+        var targets = SelectedDevices();
+        if (targets.Count == 0)
+        {
+            Status = "Выберите онлайн-устройства в таблице (Ctrl/Shift) для операции.";
+            return;
+        }
+
+        var preview = BuildLimitedPreview("ПРЕДПРОСМОТР · Restart BOSminer", targets.Count,
+            targets.Select(row => $"• {row.Ip} — {row.Model}, BOS {row.Firmware}"), 8) +
+            "\n\nБудет перезапущен процесс BOSminer на выбранных ASIC. Команды отправляются параллельно группами до 4 устройств; ответ API по каждому устройству придёт отдельно. Ни отправка, ни ответ API не подтверждают фактическое завершение перезапуска. Операционная система устройства не перезагружается.\n\nПродолжить?";
+        if (ConfirmBatch?.Invoke(preview) != true)
+        {
+            Status = "Операция отменена.";
+            return;
+        }
+
+        _isRestartBosminerDispatching = true;
+        _pendingRestartApiResponses = 0;
+        NotifyRestartBusyChanged();
+        Completed = 0;
+        Total = targets.Count;
+        FailedCount = 0;
+        ProgressPercent = 0;
+        Status = $"Отправка команд Restart BOSminer: 0/{Total}.";
+
+        var credentials = CurrentCredentials();
+        using var semaphore = new SemaphoreSlim(4, 4);
+        var dispatchTasks = targets.Select(async row =>
+        {
+            await semaphore.WaitAsync();
+            var responseObserved = 0;
+            var pendingCounted = false;
+            try
+            {
+                _pendingRestartApiResponses++;
+                pendingCounted = true;
+                row.Operation = "Авторизация/отправка Restart BOSminer…";
+                NotifyRestartBusyChanged();
+
+                var dispatchResult = await _api.RestartBosminerAsync(
+                    row.Snapshot.Address,
+                    credentials,
+                    apiResult => QueueRestartBosminerResponse(row, apiResult, () => Interlocked.Exchange(ref responseObserved, 1)),
+                    CancellationToken.None);
+
+                if (Volatile.Read(ref responseObserved) == 0)
+                    row.Operation = dispatchResult.Message;
+            }
+            catch (Exception error)
+            {
+                if (pendingCounted && Interlocked.Exchange(ref responseObserved, 1) == 0)
+                    _pendingRestartApiResponses--;
+                FailedCount++;
+                row.Operation = $"Restart BOSminer не отправлен: {SafeMessage(error)}";
+            }
+            finally
+            {
+                semaphore.Release();
+                Completed++;
+                ProgressPercent = Total == 0 ? 0 : Completed * 100d / Total;
+                UpdateRestartStatus();
+            }
+        }).ToArray();
+
+        try
+        {
+            await Task.WhenAll(dispatchTasks);
+        }
+        finally
+        {
+            _isRestartBosminerDispatching = false;
+            NotifyRestartBusyChanged();
+            UpdateRestartStatus();
+        }
+    }
+
+    private void QueueRestartBosminerResponse(DeviceRow row, DeviceOperationResult result, Action markObserved)
+    {
+        markObserved();
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null) return;
+        dispatcher.BeginInvoke(new Action(() =>
+        {
+            row.Operation = result.Message;
+            _pendingRestartApiResponses = Math.Max(0, _pendingRestartApiResponses - 1);
+            if (!result.Success) FailedCount++;
+            NotifyRestartBusyChanged();
+            UpdateRestartStatus();
+        }));
+    }
+
+    private void NotifyRestartBusyChanged()
+    {
+        PropertyChanged?.Invoke(this, new(nameof(IsRestartBosminerBusy)));
+        RestartBosminerCommand.NotifyCanExecuteChanged();
+    }
+
+    private void UpdateRestartStatus()
+    {
+        if (_isRestartBosminerDispatching)
+            Status = $"Отправка команд Restart BOSminer: {Completed}/{Total}; ответ API ожидается по {_pendingRestartApiResponses} ASIC.";
+        else if (_pendingRestartApiResponses > 0)
+            Status = $"Этапы отправки Restart BOSminer завершены: {Completed}/{Total}; ошибок: {FailedCount}; ожидаются ответы API по {_pendingRestartApiResponses} ASIC.";
+        else
+            Status = $"Обработка Restart BOSminer завершена: {Completed}/{Total}; ошибок: {FailedCount}. Ответ API не подтверждает фактическое завершение перезапуска.";
     }
 
     public async Task RunSmartMinerActionAsync(string action, IReadOnlyList<DeviceRow> selectedRows, SmartQueueControl control)

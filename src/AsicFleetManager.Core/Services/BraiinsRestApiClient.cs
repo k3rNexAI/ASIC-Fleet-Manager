@@ -137,17 +137,53 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
     public Task<DeviceOperationResult> ResumeAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken) =>
         ExecuteMinerActionAsync(address, credentials, "/api/v1/actions/resume", expected: true, "Resume", cancellationToken);
 
-    public async Task<DeviceOperationResult> RestartBosminerAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken)
+    public async Task<DeviceOperationResult> RestartBosminerAsync(
+        IPAddress address,
+        MinerCredentials credentials,
+        Action<DeviceOperationResult> onApiResponse,
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(onApiResponse);
         var host = address.ToString();
         var token = await LoginAsync(address, credentials, cancellationToken);
-        using var response = await SendJsonAsync(address, "/api/v1/actions/restart", HttpMethod.Put, null, token, cancellationToken);
-        if (response.RootElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-            return new(host, false, "Restart BOSminer: API вернул успешный HTTP-статус, но вместо bool пришёл некорректный ответ.");
+        var responseTask = SendJsonAsync(address, "/api/v1/actions/restart", HttpMethod.Put, null, token, cancellationToken);
+        _ = ObserveRestartBosminerResponseAsync(responseTask, host, onApiResponse);
+        return new(host, true, "Команда Restart BOSminer отправлена; ответ API ожидается в фоне.");
+    }
 
-        var wasAlreadyRunning = response.RootElement.GetBoolean();
-        var stateMessage = wasAlreadyRunning ? "BOSminer до команды уже работал" : "BOSminer до команды не сообщал, что уже работает";
-        return new(host, true, $"Запрос на перезапуск BOSminer принят API; {stateMessage}. Факт завершения перезапуска не проверяется.");
+    private static async Task ObserveRestartBosminerResponseAsync(
+        Task<JsonDocument> responseTask,
+        string host,
+        Action<DeviceOperationResult> onApiResponse)
+    {
+        DeviceOperationResult result;
+        try
+        {
+            using var response = await responseTask.ConfigureAwait(false);
+            if (response.RootElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                result = new(host, false, "Restart BOSminer: API вернул успешный HTTP-статус, но вместо bool пришёл некорректный ответ.");
+            else
+            {
+                var wasAlreadyRunning = response.RootElement.GetBoolean();
+                var stateMessage = wasAlreadyRunning ? "BOSminer уже работал до запроса" : "BOSminer не был запущен до запроса";
+                result = new(host, true, $"Ответ API на Restart BOSminer получен; {stateMessage}. Ответ не подтверждает завершение перезапуска.");
+            }
+        }
+        catch (HttpRequestException error)
+        {
+            result = new(host, false, $"Ответ API на Restart BOSminer не получен: {error.Message}. Команда могла быть выполнена.");
+        }
+        catch (OperationCanceledException)
+        {
+            result = new(host, false, "Ожидание ответа API на Restart BOSminer отменено; команда могла быть выполнена.");
+        }
+        catch (Exception error)
+        {
+            result = new(host, false, $"Не удалось прочитать ответ API на Restart BOSminer ({error.GetType().Name}); команда могла быть выполнена.");
+        }
+
+        try { onApiResponse(result); }
+        catch { /* A detached API observer must not fault without an observer. */ }
     }
 
     public Task<DeviceOperationResult> RebootAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken) =>
