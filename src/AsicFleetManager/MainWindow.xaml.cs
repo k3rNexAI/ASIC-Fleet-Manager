@@ -226,6 +226,7 @@ public partial class MainWindow : Window
     private void MainWindow_OnClosed(object? sender, EventArgs e)
     {
         _viewModel.StopLiveMetricsRefresh();
+        _viewModel.FlushPendingPoolPreferenceUpdates();
         CaptureColumnDisplayOrder();
         CaptureColumnWidths();
         DeviceTablePreferencesStore.Save(_viewModel.TableSettings);
@@ -426,6 +427,13 @@ public partial class MainWindow : Window
         CaptureColumnWidths();
         var settings = new SettingsWindow(_viewModel) { Owner = this };
         settings.ShowDialog();
+    }
+
+    private void SmartActionButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        var selectedRows = _viewModel.GetSelectedDeviceRows();
+        var rangeSummary = _viewModel.BuildSmartRangeSelectionSummary();
+        new SmartActionWindow(_viewModel, selectedRows, rangeSummary) { Owner = this }.ShowDialog();
     }
 
     private void ApplyColumnWidths()

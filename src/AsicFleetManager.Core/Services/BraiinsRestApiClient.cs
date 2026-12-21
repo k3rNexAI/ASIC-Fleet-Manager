@@ -137,6 +137,19 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
     public Task<DeviceOperationResult> ResumeAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken) =>
         ExecuteMinerActionAsync(address, credentials, "/api/v1/actions/resume", expected: true, "Resume", cancellationToken);
 
+    public async Task<DeviceOperationResult> RestartBosminerAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken)
+    {
+        var host = address.ToString();
+        var token = await LoginAsync(address, credentials, cancellationToken);
+        using var response = await SendJsonAsync(address, "/api/v1/actions/restart", HttpMethod.Put, null, token, cancellationToken);
+        if (response.RootElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            return new(host, false, "Restart BOSminer: API вернул успешный HTTP-статус, но вместо bool пришёл некорректный ответ.");
+
+        var wasAlreadyRunning = response.RootElement.GetBoolean();
+        var stateMessage = wasAlreadyRunning ? "BOSminer до команды уже работал" : "BOSminer до команды не сообщал, что уже работает";
+        return new(host, true, $"Запрос на перезапуск BOSminer принят API; {stateMessage}. Факт завершения перезапуска не проверяется.");
+    }
+
     public Task<DeviceOperationResult> RebootAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken) =>
         ExecuteMinerActionAsync(address, credentials, "/api/v1/actions/reboot", expected: null, "Reboot", cancellationToken);
 

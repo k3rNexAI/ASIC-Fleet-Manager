@@ -12,6 +12,8 @@ public sealed class ApplicationPreferences
 {
     public int ScanConcurrency { get; set; } = 64;
     public int ProbeTimeoutSeconds { get; set; } = 5;
+    public int SmartActionBatchSize { get; set; } = 50;
+    public int SmartActionIntervalSeconds { get; set; } = 5;
     public bool OnlySuccess { get; set; } = true;
     public bool MonitoringEnabled { get; set; } = true;
     public bool MonitorMinerStats { get; set; } = true;
@@ -20,7 +22,7 @@ public sealed class ApplicationPreferences
     public bool MonitorMaxChipTemperature { get; set; } = true;
     public double LowHashrateThresholdThs { get; set; } = 100;
     public List<ScanRangePreference> ScanRanges { get; set; } = [];
-    public string PoolWorkerTemplate { get; set; } = "{prefix}{ip3}x{ip4}";
+    public string PoolWorkerTemplate { get; set; } = "{prefix}.{dc}x{ip3}x{ip4}";
     public string Pool1Url { get; set; } = "";
     public string Pool1WorkerPrefix { get; set; } = "";
     public string Pool1Password { get; set; } = "";
@@ -60,11 +62,15 @@ public static class ApplicationPreferencesStore
                               ?? new ApplicationPreferences();
             if (preferences.ScanConcurrency is < 1 or > 512) preferences.ScanConcurrency = 64;
             if (preferences.ProbeTimeoutSeconds is not (3 or 5 or 7 or 10 or 15)) preferences.ProbeTimeoutSeconds = 5;
+            if (preferences.SmartActionBatchSize is < 1 or > 512) preferences.SmartActionBatchSize = 50;
+            if (preferences.SmartActionIntervalSeconds is < 0 or > 3600) preferences.SmartActionIntervalSeconds = 5;
             if (!double.IsFinite(preferences.LowHashrateThresholdThs) || preferences.LowHashrateThresholdThs is < 0 or > 100000)
                 preferences.LowHashrateThresholdThs = 100;
             preferences.ScanRanges ??= [];
             preferences.DataCenterPoolRules ??= [];
-            preferences.PoolWorkerTemplate ??= "{prefix}{ip3}x{ip4}";
+            preferences.PoolWorkerTemplate ??= "{prefix}.{dc}x{ip3}x{ip4}";
+            if (preferences.PoolWorkerTemplate == "{prefix}{ip3}x{ip4}")
+                preferences.PoolWorkerTemplate = "{prefix}.{dc}x{ip3}x{ip4}";
             preferences.Pool1Url ??= "";
             preferences.Pool1WorkerPrefix ??= "";
             preferences.Pool1Password = UnprotectPasswordOrEmpty(preferences.Pool1Password ?? "");
@@ -76,6 +82,8 @@ public static class ApplicationPreferencesStore
             preferences.Pool3Password = UnprotectPasswordOrEmpty(preferences.Pool3Password ?? "");
             foreach (var rule in preferences.DataCenterPoolRules)
             {
+                if (rule.WorkerTemplate == "{prefix}{ip3}x{ip4}")
+                    rule.WorkerTemplate = "{prefix}.{dc}x{ip3}x{ip4}";
                 rule.Pool1Password = UnprotectPasswordOrEmpty(rule.Pool1Password);
                 rule.Pool2Password = UnprotectPasswordOrEmpty(rule.Pool2Password);
                 rule.Pool3Password = UnprotectPasswordOrEmpty(rule.Pool3Password);

@@ -1,0 +1,69 @@
+<Window x:Class="AsicFleetManager.SmartActionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Smart Pause / Resume" Width="760" Height="610" MinWidth="650" MinHeight="500"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip" ShowInTaskbar="False">
+  <Grid Margin="14">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0" Margin="0,0,0,10">
+      <TextBlock Text="Smart Pause / Resume" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock Text="Операция выполняется по текущему выделению в общей таблице. Диапазоны ниже — только сводка; они не ограничивают выбор устройств." TextWrapping="Wrap" Foreground="#555555" Margin="0,4,0,0" />
+    </StackPanel>
+
+    <DataGrid x:Name="RangeSummaryGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+              CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserSortColumns="False"
+              SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="All" RowHeaderWidth="0"
+              Background="White" MinHeight="120">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Диапазон сканирования" Binding="{Binding RangeDescription}" Width="*" />
+        <DataGridTextColumn Header="Выбрано" Binding="{Binding SelectedCount}" Width="100" />
+        <DataGridTextColumn Header="Онлайн" Binding="{Binding OnlineCount}" Width="100" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <GroupBox Grid.Row="2" Header="Параметры Smart" Margin="0,10,0,0" Padding="10">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="100" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="100" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="Размер пачки" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <TextBox Grid.Column="1" Text="{Binding SmartActionBatchSize, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="От 1 до 512 устройств" />
+        <TextBlock Grid.Column="2" Text="Интервал, сек." VerticalAlignment="Center" Margin="18,0,8,0" />
+        <TextBox Grid.Column="3" Text="{Binding SmartActionIntervalSeconds, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="От 0 до 3600 секунд; 0 отключает ожидание" />
+        <TextBlock Grid.Column="4" Text="Параметры сохраняются локально. Pause/Stop очереди применяется после завершения текущей пачки." TextWrapping="Wrap" Foreground="#555555" FontSize="11" Margin="14,0,0,0" VerticalAlignment="Center" />
+      </Grid>
+    </GroupBox>
+
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,12,0,0">
+      <Button x:Name="SmartPauseStartButton" Content="Run Smart Pause" Height="32" Padding="12,2" Margin="0,0,8,0" Click="SmartPauseStartButton_OnClick" Background="#F8E7E7" BorderBrush="#B85555" />
+      <Button x:Name="SmartResumeStartButton" Content="Run Smart Resume" Height="32" Padding="12,2" Click="SmartResumeStartButton_OnClick" Background="#E5F2E7" BorderBrush="#518A5A" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="4" Margin="0,12,0,0">
+      <ProgressBar Height="14" Minimum="0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" />
+      <TextBlock Text="{Binding Status, Mode=OneWay}" TextWrapping="Wrap" Margin="0,5,0,0" />
+      <TextBlock x:Name="QueueControlStatusText" Text="Очередь Smart не запущена." Foreground="#555555" Margin="0,4,0,0" />
+    </StackPanel>
+
+    <DockPanel Grid.Row="5" Margin="0,14,0,0" LastChildFill="False">
+      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+        <Button x:Name="PauseQueueButton" Content="Pause queue" Height="30" Padding="10,1" Margin="0,0,6,0" IsEnabled="False" Click="PauseQueueButton_OnClick" />
+        <Button x:Name="ResumeQueueButton" Content="Resume queue" Height="30" Padding="10,1" Margin="0,0,6,0" IsEnabled="False" Click="ResumeQueueButton_OnClick" />
+        <Button x:Name="StopQueueButton" Content="Стоп" Height="30" Padding="12,1" IsEnabled="False" Click="StopQueueButton_OnClick" />
+      </StackPanel>
+      <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="Закрыть" Height="30" Padding="14,1" IsCancel="True" Click="CloseButton_OnClick" />
+    </DockPanel>
+  </Grid>
+</Window>

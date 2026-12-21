@@ -34,16 +34,26 @@ using var camelCaseMinerDetailsDocument = JsonDocument.Parse(camelCaseMinerDetai
 Assert(BraiinsMinerDetailsParser.ReadModel(camelCaseMinerDetailsDocument.RootElement) == "Whatsminer M30S",
     "Парсер модели должен принимать camelCase JSON-поля.");
 
-var worker = PoolWorkerNaming.Build("ExpAP.05x", IPAddress.Parse("10.1.10.34"));
-Assert(worker == "ExpAP.05x10x34", "К базовой части worker должны добавляться третий и четвёртый октеты ASIC в формате XxY без точки.");
+var worker = PoolWorkerNaming.Build("ExpAP", IPAddress.Parse("10.1.10.34"));
+Assert(worker == "ExpAP.05x10x34" &&
+       PoolWorkerNaming.Build("ExpAP", IPAddress.Parse("10.1.10.125")) == "ExpAP.05x10x125" &&
+       PoolWorkerNaming.Build("ExpAP", IPAddress.Parse("10.1.47.11")) == "ExpAP.23x47x11",
+    "Default workers must format single-digit DC numbers with a leading zero and leave two-digit values unchanged.");
 Assert(PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.10.2")) == 5 &&
        PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.11.254")) == 5 &&
        PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.12.1")) == 6 &&
        PoolWorkerNaming.GetDataCenterNumber(IPAddress.Parse("10.1.42.1")) == 21,
     "DC number must be the integer quotient of the third IPv4 octet divided by two.");
 Assert(PoolWorkerNaming.Build("ExpAP.05x", "{prefix}dc{dc}-{ip3}x{ip4}", IPAddress.Parse("10.1.42.7")) == "ExpAP.05xdc21-42x7",
-    "Worker templates must substitute prefix, DC number, and third/fourth IPv4 octets.");
-Assert(PoolWorkerNaming.RemoveAddressSuffix(worker, IPAddress.Parse("10.1.10.34")) == "ExpAP.05x" &&
+    "Worker templates must substitute a two-digit-minimum DC number, prefix and IPv4 octets.");
+Assert(PoolWorkerNaming.Build("ExpAP", "{prefix}.{dc}", IPAddress.Parse("10.1.10.125")) == "ExpAP.05" &&
+       PoolWorkerNaming.HasCanonicalAddressSuffix("ExpAP.05x10x125", IPAddress.Parse("10.1.10.125")) &&
+       PoolWorkerNaming.HasCanonicalAddressSuffix("ExpAP.23x47x11", IPAddress.Parse("10.1.47.11")) &&
+       !PoolWorkerNaming.HasCanonicalAddressSuffix("ExpAP.5x10x125", IPAddress.Parse("10.1.10.125")) &&
+       !PoolWorkerNaming.HasCanonicalAddressSuffix("ExpAP.05x10x11", IPAddress.Parse("10.1.10.125")) &&
+       !PoolWorkerNaming.HasCanonicalAddressSuffix("ExpAP.23x47x11", IPAddress.Parse("10.1.10.125")),
+    "Pool-worker identity must encode a zero-padded single-digit DC plus the current ASIC's third and fourth octets.");
+Assert(PoolWorkerNaming.RemoveAddressSuffix(worker, IPAddress.Parse("10.1.10.34")) == "ExpAP" &&
        PoolWorkerNaming.RemoveAddressSuffix("custom-worker", IPAddress.Parse("10.1.10.34")) == "custom-worker",
     "При копировании worker должен сниматься только совпадающий IP-суффикс.");
 
@@ -279,6 +289,8 @@ var repositoryRoot = FindRepositoryRoot();
 var appXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "App.xaml"));
 var mainWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml"));
 var mainWindowCodeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml.cs"));
+var smartActionWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SmartActionWindow.xaml"));
+var smartActionWindowCodeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SmartActionWindow.xaml.cs"));
 var batchConfirmationXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "BatchConfirmationWindow.xaml"));
 var apiClientSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager.Core", "Services", "BraiinsRestApiClient.cs"));
 var apiContractSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager.Core", "Services", "ContractsAndIpParser.cs"));
@@ -402,6 +414,15 @@ Assert(mainWindowXaml.Contains("TabStripPlacement=\"Left\"", StringComparison.Or
        mainWindowCodeBehind.Contains("DeviceFilterButton_OnClick", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("DeviceView.Filter = FilterDevice", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("filter is \"Online\" or \"Selected\" or \"ZeroHash\" or \"LowHash\" or \"PoolsMismatch\"", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("actual.Count == 0", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("PoolWorkerNaming.HasCanonicalAddressSuffix", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("PoolWorkerNaming.HasCanonicalAddressSuffix(pool.Worker, row.Snapshot.Address)", StringComparison.Ordinal) &&
+       !mainViewModelSource.Contains("expected[index].Worker", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Interval = TimeSpan.FromMilliseconds(350)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("ScanUiBatchSize = 128", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("ScanFilterCountBatchSize = 512", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("OnlineCount += addedOnlineRows", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("FailedCount += addedRows - addedOnlineRows", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("\"Selected\" => _gridSelection.Contains(row)", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("OnlySuccess || isOnline || ActiveDeviceFilter == \"Selected\"", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("TotalHashboardCount == 3", StringComparison.Ordinal) &&
@@ -426,8 +447,12 @@ Assert(settingsWindowXaml.Contains("Header=\"Сканирование\"", String
        settingsWindowXaml.Contains("MonitorFanRpm", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("MonitorHashboardHashrates", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("MonitorMaxChipTemperature", StringComparison.Ordinal) &&
+       !settingsWindowXaml.Contains("SmartActionBatchSize", StringComparison.Ordinal) &&
+       !settingsWindowXaml.Contains("SmartActionIntervalSeconds", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("SmartActionBatchSize", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("SmartActionIntervalSeconds", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("ScanConcurrencyChoices", StringComparison.Ordinal),
-    "Параллельность скана настраивается отдельно, а мониторинг имеет собственную вкладку с выбором метрик.");
+    "Параллельность скана и параметры Smart Pause/Resume настраиваются отдельно; мониторинг имеет собственную вкладку с выбором метрик.");
 Assert(mainViewModelSource.Contains("telemetryCycle = (telemetryCycle + 1) % 6", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("rows.Where((_, index) => index % 6 == telemetryCycle)", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("new SemaphoreSlim(2, 2)", StringComparison.Ordinal) &&
@@ -457,7 +482,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.20</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.26</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -500,20 +525,66 @@ Assert(preferencesSource.Contains("ColumnWidths", StringComparison.Ordinal) &&
     "Именованные профили должны сохранять ширины/порядок/видимость колонок, поддерживать CRUD и применять снимок настроек.");
 Assert(apiContractSource.Contains("Task<DeviceOperationResult> PauseAsync", StringComparison.Ordinal) &&
        apiContractSource.Contains("Task<DeviceOperationResult> ResumeAsync", StringComparison.Ordinal) &&
+       apiContractSource.Contains("Task<DeviceOperationResult> RestartBosminerAsync", StringComparison.Ordinal) &&
        apiContractSource.Contains("Task<DeviceOperationResult> RebootAsync", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/actions/pause", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/actions/resume", StringComparison.Ordinal) &&
+       apiClientSource.Contains("/api/v1/actions/restart", StringComparison.Ordinal) &&
+       apiClientSource.Contains("public async Task<DeviceOperationResult> RestartBosminerAsync", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/actions/reboot", StringComparison.Ordinal) &&
        apiClientSource.Contains("response.RootElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False)", StringComparison.Ordinal) &&
        apiClientSource.Contains("фактический перезапуск не проверяется", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("RunMinerActionAsync", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RestartBosminerCommand = new(() => RunMinerActionAsync(\"RestartBosminer\", _api.RestartBosminerAsync)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RestartBosminerCommand.NotifyCanExecuteChanged()", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RestartBosminerCommand.ExecutionFailed += HandleCommandFailure", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Будет перезапущен процесс BOSminer на выбранных ASIC.", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RunSmartMinerActionAsync", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("BuildLimitedPreview(title", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("Устройства перезагрузятся и временно станут недоступны.", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("new SemaphoreSlim(4, 4)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SmartActionBatchSize, SmartActionIntervalSeconds, showBatchProgress: true, smartControl: control", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("await smartControl.WaitUntilResumedAsync()", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("await smartControl.DelayWhileActiveAsync(TimeSpan.FromSeconds(intervalSeconds))", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Smart: пачка {currentBatchNumber}/{batchCount}", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("BuildSmartRangeSelectionSummary", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("groups.FindIndex(group => group.Addresses.Contains(key))", StringComparison.Ordinal) &&
+       !mainViewModelSource.Contains("isSmartPauseResume", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("_smartActionBatchSize = preferences.SmartActionBatchSize", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("_smartActionIntervalSeconds = preferences.SmartActionIntervalSeconds", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SmartActionBatchSize = SmartActionBatchSize", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SmartActionIntervalSeconds = SmartActionIntervalSeconds", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Math.Clamp(value, 1, 512)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Math.Clamp(value, 0, 3600)", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionBatchSize { get; set; } = 50", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionIntervalSeconds { get; set; } = 5", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionBatchSize is < 1 or > 512", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionIntervalSeconds is < 0 or > 3600", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Content=\"Pause\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Content=\"Resume\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Content=\"Restart BOSminer\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Click=\"SmartActionButton_OnClick\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding PauseDevicesCommand}\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding ResumeDevicesCommand}\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Command=\"{Binding RestartBosminerCommand}\"", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Header=\"Диапазон сканирования\"", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Binding SmartActionBatchSize", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Binding SmartActionIntervalSeconds", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Content=\"Run Smart Pause\"", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Content=\"Run Smart Resume\"", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Content=\"Pause queue\"", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Content=\"Resume queue\"", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Content=\"Стоп\"", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Диапазоны ниже — только сводка", StringComparison.Ordinal) &&
+       smartActionWindowCodeBehind.Contains("RangeSummaryGrid.ItemsSource = rangeSummary", StringComparison.Ordinal) &&
+       mainWindowCodeBehind.Contains("BuildSmartRangeSelectionSummary()", StringComparison.Ordinal) &&
+       smartActionWindowCodeBehind.Contains("RunSmartMinerActionAsync", StringComparison.Ordinal) &&
+       smartActionWindowCodeBehind.Contains("_queueControl?.Pause()", StringComparison.Ordinal) &&
+       smartActionWindowCodeBehind.Contains("_queueControl?.Resume()", StringComparison.Ordinal) &&
+       smartActionWindowCodeBehind.Contains("_queueControl?.Stop()", StringComparison.Ordinal) &&
+       smartActionWindowCodeBehind.Contains("Closing += SmartActionWindow_OnClosing", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding RebootDevicesCommand}\"", StringComparison.Ordinal),
-    "Pause/Resume/Reboot используют Braiins actions API, обрабатывают bool/204, подтверждаются для выбранных ASIC и выполняются ограниченной очередью.");
+    "Pause/Resume and BOSminer restart remain distinct actions; Smart modal summarizes current selection and controls the queued Pause/Resume/Stop workflow.");
 Assert(apiClientSource.Contains("/api/v1/cooling/state", StringComparison.Ordinal) &&
        apiClientSource.Contains("if (!settings.ApplyMode)", StringComparison.Ordinal) &&
        apiClientSource.Contains("Отметьте применение режима, чтобы задать его явно.", StringComparison.Ordinal) &&
@@ -634,14 +705,14 @@ Assert(batchConfirmationXaml.Contains("Content=\"Отмена\"", StringComparis
 
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
 Console.WriteLine("PASS: Braiins miner details model extraction from nested miner_identity.miner_model and camelCase payloads.");
-Console.WriteLine("PASS: per-miner worker suffix format (ExpAP.05x + 10.1.10.34 -> ExpAP.05x10x34).");
+Console.WriteLine("PASS: canonical DC/IP worker identity, mismatched worker detection, and empty-pool filter behavior.");
 Console.WriteLine("PASS: Braiins pool response parser (official top-level array and wrapped model).");
 Console.WriteLine("PASS: WPF read-only progress and counter bindings use OneWay mode.");
 Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedicated button.");
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.20 version source/title, scan duration, table profiles, dynamic Pool/Worker column position restoration, and one-click range interaction regressions.");
+Console.WriteLine("PASS: 0.4.26 version source/title, responsive scan batching, and table/range interaction regressions.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
