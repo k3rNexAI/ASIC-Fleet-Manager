@@ -8,7 +8,7 @@ public static class PoolWorkerNaming
 {
     /// <summary>
     /// Добавляет к базовой части номер ЦОДа, третий и четвёртый октеты IPv4.
-    /// Например: ExpAP + 10.1.10.125 = ExpAP.5x10x125.
+    /// Например: ExpAP + 10.1.10.125 = ExpAP.05x10x125.
     /// </summary>
     public static string Build(string workerPrefix, IPAddress minerAddress)
         => Build(workerPrefix, "{prefix}.{dc}x{ip3}x{ip4}", minerAddress);
@@ -29,7 +29,7 @@ public static class PoolWorkerNaming
         var octets = minerAddress.GetAddressBytes();
         var worker = template.Trim()
             .Replace("{prefix}", prefix, StringComparison.OrdinalIgnoreCase)
-            .Replace("{dc}", (octets[2] / 2).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)
+            .Replace("{dc}", (octets[2] / 2).ToString("D2", System.Globalization.CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)
             .Replace("{ip3}", octets[2].ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)
             .Replace("{ip4}", octets[3].ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
         if (worker.Contains('{') || worker.Contains('}'))
@@ -45,7 +45,7 @@ public static class PoolWorkerNaming
         return minerAddress.GetAddressBytes()[2] / 2;
     }
 
-    /// <summary>Checks the canonical worker suffix: .{dc}x{third-octet}x{fourth-octet}.</summary>
+    /// <summary>Checks the canonical worker suffix: .{dc:D2}x{third-octet}x{fourth-octet}.</summary>
     public static bool HasCanonicalAddressSuffix(string worker, IPAddress minerAddress)
     {
         ArgumentNullException.ThrowIfNull(worker);
@@ -55,7 +55,8 @@ public static class PoolWorkerNaming
         var octets = minerAddress.GetAddressBytes();
         var lastSeparator = worker.LastIndexOf('.');
         if (lastSeparator <= 0) return false;
-        var expectedSuffix = $"{octets[2] / 2}x{octets[2]}x{octets[3]}";
+        var dataCenter = (octets[2] / 2).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
+        var expectedSuffix = $"{dataCenter}x{octets[2]}x{octets[3]}";
         return string.Equals(worker[(lastSeparator + 1)..], expectedSuffix, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -66,7 +67,8 @@ public static class PoolWorkerNaming
         ArgumentNullException.ThrowIfNull(minerAddress);
         var octets = minerAddress.GetAddressBytes();
         if (minerAddress.AddressFamily != AddressFamily.InterNetwork) return worker;
-        var canonicalSuffix = $".{octets[2] / 2}x{octets[2]}x{octets[3]}";
+        var dataCenter = (octets[2] / 2).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
+        var canonicalSuffix = $".{dataCenter}x{octets[2]}x{octets[3]}";
         if (worker.EndsWith(canonicalSuffix, StringComparison.OrdinalIgnoreCase))
             return worker[..^canonicalSuffix.Length];
         var suffix = $"{octets[2]}x{octets[3]}";
