@@ -269,6 +269,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _selectedCount;
     private int _scanConcurrency = 64;
     private int _probeTimeoutSeconds = 5;
+    private int _smartActionBatchSize = 50;
+    private int _smartActionIntervalSeconds = 5;
     private double _progressPercent;
     private bool _isScanning;
     private bool _onlySuccess = true;
@@ -518,6 +520,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Number of selected miners processed in each Smart Pause/Resume wave.</summary>
+    public int SmartActionBatchSize
+    {
+        get => _smartActionBatchSize;
+        set
+        {
+            var normalized = Math.Clamp(value, 1, 512);
+            if (_smartActionBatchSize == normalized) return;
+            _smartActionBatchSize = normalized;
+            PropertyChanged?.Invoke(this, new(nameof(SmartActionBatchSize)));
+            SaveLocalPreferences();
+        }
+    }
+
+    /// <summary>Delay in seconds between completed Smart Pause/Resume waves; zero disables the delay.</summary>
+    public int SmartActionIntervalSeconds
+    {
+        get => _smartActionIntervalSeconds;
+        set
+        {
+            var normalized = Math.Clamp(value, 0, 3600);
+            if (_smartActionIntervalSeconds == normalized) return;
+            _smartActionIntervalSeconds = normalized;
+            PropertyChanged?.Invoke(this, new(nameof(SmartActionIntervalSeconds)));
+            SaveLocalPreferences();
+        }
+    }
+
     public AsyncRelayCommand ScanCommand { get; }
     public AsyncRelayCommand ApplyTunerCommand { get; }
     public AsyncRelayCommand ApplyPoolsCommand { get; }
@@ -595,6 +625,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var preferences = ApplicationPreferencesStore.Load();
         _scanConcurrency = preferences.ScanConcurrency;
         _probeTimeoutSeconds = preferences.ProbeTimeoutSeconds;
+        _smartActionBatchSize = preferences.SmartActionBatchSize;
+        _smartActionIntervalSeconds = preferences.SmartActionIntervalSeconds;
         _onlySuccess = preferences.OnlySuccess;
         _monitoringEnabled = preferences.MonitoringEnabled;
         _monitorMinerStats = preferences.MonitorMinerStats;
@@ -818,6 +850,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         ScanConcurrency = ScanConcurrency,
         ProbeTimeoutSeconds = ProbeTimeoutSeconds,
+        SmartActionBatchSize = SmartActionBatchSize,
+        SmartActionIntervalSeconds = SmartActionIntervalSeconds,
         OnlySuccess = OnlySuccess,
         MonitoringEnabled = MonitoringEnabled,
         MonitorMinerStats = MonitorMinerStats,
@@ -1294,15 +1328,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
             "Resume" => "Майнинг на выбранных устройствах будет возобновлён.",
             _ => "Устройства перезагрузятся и временно станут недоступны. Успешный ответ API подтверждает приём команды, но не факт завершения перезапуска."
         };
+        var smartBatchCount = (targets.Count + SmartActionBatchSize - 1) / SmartActionBatchSize;
         var preview = BuildLimitedPreview(title, targets.Count,
             targets.Select(row => $"• {row.Ip} — {row.Model}, BOS {row.Firmware}"), 8) +
-            $"\n\n{impact}\n\nПродолжить?";
+            $"\n\n{impact}" +
+            (action is "Pause" or "Resume"
+                ? $"\n\nSmart {action}: {smartBatchCount} пач. до {SmartActionBatchSize} устройств; интервал между пачками — {SmartActionIntervalSeconds} сек.; максимум 4 одновременных запроса внутри пачки."
+                : "") +
+            "\n\nПродолжить?";
         if (ConfirmBatch?.Invoke(preview) != true)
         {
             Status = "Операция отменена.";
             return;
         }
 
+        var isSmartPauseResume = action is "Pause" or "Resume";
         await RunBatchAsync(targets, async row =>
         {
             var result = await execute(row.Snapshot.Address, CurrentCredentials(), CancellationToken.None);
@@ -1310,7 +1350,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 ? action == "Reboot" ? "Reboot принят API" : $"{action} принят API"
                 : result.Message;
             return result;
-        });
+        }, isSmartPauseResume ? SmartActionBatchSize : null,
+            isSmartPauseResume ? SmartActionIntervalSeconds : 0,
+            isSmartPauseResume);
     }
 
     private async Task ApplyPoolsAsync()
@@ -1502,43 +1544,61 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return $"{title}\n\nУстройств: {totalItems}\n" + string.Join("\n", visibleItems) + omissionNote;
     }
 
-    private async Task RunBatchAsync(IReadOnlyList<DeviceRow> targets, Func<DeviceRow, Task<DeviceOperationResult>> operation)
+    private async Task RunBatchAsync(IReadOnlyList<DeviceRow> targets, Func<DeviceRow, Task<DeviceOperationResult>> operation,
+        int? batchSize = null, int intervalSeconds = 0, bool showBatchProgress = false)
     {
         Completed = 0;
         Total = targets.Count;
         ProgressPercent = 0;
-        Status = $"Выполнение очереди: 0/{Total}…";
+        var effectiveBatchSize = Math.Clamp(batchSize ?? Math.Max(targets.Count, 1), 1, Math.Max(targets.Count, 1));
+        var batchCount = (targets.Count + effectiveBatchSize - 1) / effectiveBatchSize;
+        Status = showBatchProgress
+            ? $"Smart: пачка 1/{batchCount}; обработано 0/{Total}…"
+            : $"Выполнение очереди: 0/{Total}…";
         var semaphore = new SemaphoreSlim(4, 4);
         var results = new ConcurrentBag<DeviceOperationResult>();
-        var tasks = targets.Select(async row =>
+        for (var batchIndex = 0; batchIndex < batchCount; batchIndex++)
         {
-            await semaphore.WaitAsync();
-            try
+            var currentBatchNumber = batchIndex + 1;
+            var batch = targets.Skip(batchIndex * effectiveBatchSize).Take(effectiveBatchSize).ToArray();
+            var tasks = batch.Select(async row =>
             {
-                results.Add(await operation(row));
-            }
-            catch (OperationCanceledException)
-            {
-                row.Operation = "Тайм-аут/отмена запроса";
-                results.Add(new(row.Ip, false, row.Operation));
-            }
-            catch (Exception error)
-            {
-                row.Operation = SafeMessage(error);
-                results.Add(new(row.Ip, false, SafeMessage(error)));
-            }
-            finally
-            {
-                semaphore.Release();
-                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                await semaphore.WaitAsync();
+                try
                 {
-                    Completed++;
-                    ProgressPercent = Total == 0 ? 0 : Completed * 100d / Total;
-                    Status = $"Очередь: {Completed}/{Total}…";
-                });
+                    results.Add(await operation(row));
+                }
+                catch (OperationCanceledException)
+                {
+                    row.Operation = "Тайм-аут/отмена запроса";
+                    results.Add(new(row.Ip, false, row.Operation));
+                }
+                catch (Exception error)
+                {
+                    row.Operation = SafeMessage(error);
+                    results.Add(new(row.Ip, false, SafeMessage(error)));
+                }
+                finally
+                {
+                    semaphore.Release();
+                    await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                    {
+                        Completed++;
+                        ProgressPercent = Total == 0 ? 0 : Completed * 100d / Total;
+                        Status = showBatchProgress
+                            ? $"Smart: пачка {currentBatchNumber}/{batchCount}; обработано {Completed}/{Total}…"
+                            : $"Очередь: {Completed}/{Total}…";
+                    });
+                }
+            });
+            await Task.WhenAll(tasks);
+
+            if (showBatchProgress && batchIndex + 1 < batchCount && intervalSeconds > 0)
+            {
+                Status = $"Smart: пачка {currentBatchNumber}/{batchCount} завершена; пауза {intervalSeconds} сек. перед следующей…";
+                await Task.Delay(TimeSpan.FromSeconds(intervalSeconds));
             }
-        });
-        await Task.WhenAll(tasks);
+        }
         var succeeded = results.Count(item => item.Success);
         Status = $"Операция завершена: {succeeded}/{targets.Count} успешно; ошибок/неподтверждённых результатов: {targets.Count - succeeded}.";
     }

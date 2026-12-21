@@ -416,8 +416,12 @@ Assert(settingsWindowXaml.Contains("Header=\"Сканирование\"", String
        settingsWindowXaml.Contains("MonitorFanRpm", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("MonitorHashboardHashrates", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("MonitorMaxChipTemperature", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("SmartActionBatchSize", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("SmartActionIntervalSeconds", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("Размер пачки (1–512 устройств)", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("Интервал между пачками, секунд (0–3600)", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("ScanConcurrencyChoices", StringComparison.Ordinal),
-    "Параллельность скана настраивается отдельно, а мониторинг имеет собственную вкладку с выбором метрик.");
+    "Параллельность скана и параметры Smart Pause/Resume настраиваются отдельно; мониторинг имеет собственную вкладку с выбором метрик.");
 Assert(mainViewModelSource.Contains("telemetryCycle = (telemetryCycle + 1) % 6", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("rows.Where((_, index) => index % 6 == telemetryCycle)", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("new SemaphoreSlim(2, 2)", StringComparison.Ordinal) &&
@@ -486,6 +490,24 @@ Assert(apiContractSource.Contains("Task<DeviceOperationResult> PauseAsync", Stri
        mainViewModelSource.Contains("BuildLimitedPreview(title", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("Устройства перезагрузятся и временно станут недоступны.", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("new SemaphoreSlim(4, 4)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("var isSmartPauseResume = action is \"Pause\" or \"Resume\"", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SmartActionBatchSize : null", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SmartActionIntervalSeconds : 0", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("await Task.Delay(TimeSpan.FromSeconds(intervalSeconds))", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("var smartBatchCount = (targets.Count + SmartActionBatchSize - 1) / SmartActionBatchSize", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Smart: пачка {currentBatchNumber}/{batchCount}", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("_smartActionBatchSize = preferences.SmartActionBatchSize", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("_smartActionIntervalSeconds = preferences.SmartActionIntervalSeconds", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SmartActionBatchSize = SmartActionBatchSize", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SmartActionIntervalSeconds = SmartActionIntervalSeconds", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Math.Clamp(value, 1, 512)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Math.Clamp(value, 0, 3600)", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionBatchSize { get; set; } = 50", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionIntervalSeconds { get; set; } = 5", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionBatchSize is < 1 or > 512", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionIntervalSeconds is < 0 or > 3600", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Content=\"Smart Pause\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Content=\"Smart Resume\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding PauseDevicesCommand}\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding ResumeDevicesCommand}\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding RebootDevicesCommand}\"", StringComparison.Ordinal),
