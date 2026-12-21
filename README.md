@@ -102,4 +102,4 @@ src/
     Infrastructure/AsyncRelayCommand.cs
 ```
 
-В `docs/ARCHITECTURE.md` описаны границы слоёв, API-контракт и план расширения. `docs/FEATURE-MATRIX.md` отделяет текущую реализацию от будущих функций полного управления флотом. `docs/BTC-TOOLS-UI-REFERENCE.md` фиксирует внешний UI-ориентир и принятые решения.
+Начните с `docs/DEVELOPMENT-GUIDE.md`: там описаны структура проекта, сборка, тестирование, выпуск, безопасные изменения и рабочий процесс с ИИ-ассистентами. `docs/ARCHITECTURE.md` описывает слои и технические решения API; `docs/BRAIINS-API-CONTRACTS.md` — проверенные REST-поля и ограничения; `docs/FEATURE-MATRIX.md` отделяет реализованное от запланированного; `docs/BTC-TOOLS-UI-REFERENCE.md` фиксирует UI-ориентир.
