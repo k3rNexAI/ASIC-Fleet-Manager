@@ -33,6 +33,17 @@
           <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding LowHashrateThresholdText, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" Margin="0,10,0,0" ToolTip="Нулевой хеш выделяется отдельно; низкий хеш — больше нуля и ниже этого порога." />
         </Grid>
         <CheckBox Content="Показывать только успешно найденные майнеры" IsChecked="{Binding OnlySuccess, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,10" />
+        <GroupBox Header="Smart Pause / Resume" Padding="8" Margin="0,0,0,10">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <TextBlock Text="Размер пачки (1–512 устройств)" VerticalAlignment="Center" Margin="0,0,8,8" />
+            <TextBox Grid.Column="1" Text="{Binding SmartActionBatchSize, UpdateSourceTrigger=PropertyChanged}" Width="100" MaxLength="3" HorizontalAlignment="Left" Margin="0,0,0,8" ToolTip="Количество выбранных ASIC в одной пачке (по умолчанию 50)" />
+            <TextBlock Grid.Row="1" Text="Интервал между пачками, секунд (0–3600)" VerticalAlignment="Center" Margin="0,0,8,8" />
+            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding SmartActionIntervalSeconds, UpdateSourceTrigger=PropertyChanged}" Width="100" MaxLength="4" HorizontalAlignment="Left" Margin="0,0,0,8" ToolTip="Ноль отключает задержку; по умолчанию 5 секунд" />
+            <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="Применяется только к Smart Pause/Resume. Внутри пачки выполняется не более четырёх запросов одновременно; Reboot и другие команды не меняются." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+          </Grid>
+        </GroupBox>
         <TextBlock Text="Число параллельных запросов, тайм-аут, фильтр и список диапазонов сканирования сохраняются локально на этом компьютере. Учётные данные не сохраняются." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
       </StackPanel>
     </TabItem>

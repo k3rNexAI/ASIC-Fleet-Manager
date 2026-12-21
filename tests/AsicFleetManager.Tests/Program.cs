@@ -426,8 +426,12 @@ Assert(settingsWindowXaml.Contains("Header=\"Сканирование\"", String
        settingsWindowXaml.Contains("MonitorFanRpm", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("MonitorHashboardHashrates", StringComparison.Ordinal) &&
        settingsWindowXaml.Contains("MonitorMaxChipTemperature", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("SmartActionBatchSize", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("SmartActionIntervalSeconds", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("Размер пачки (1–512 устройств)", StringComparison.Ordinal) &&
+       settingsWindowXaml.Contains("Интервал между пачками, секунд (0–3600)", StringComparison.Ordinal) &&
        !mainWindowXaml.Contains("ScanConcurrencyChoices", StringComparison.Ordinal),
-    "Параллельность скана настраивается отдельно, а мониторинг имеет собственную вкладку с выбором метрик.");
+    "Параллельность скана и параметры Smart Pause/Resume настраиваются отдельно; мониторинг имеет собственную вкладку с выбором метрик.");
 Assert(mainViewModelSource.Contains("telemetryCycle = (telemetryCycle + 1) % 6", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("rows.Where((_, index) => index % 6 == telemetryCycle)", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("new SemaphoreSlim(2, 2)", StringComparison.Ordinal) &&
@@ -457,7 +461,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.20</Version>", StringComparison.Ordinal) &&
+	Assert(csprojSource.Contains("<Version>0.4.21</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -510,6 +514,24 @@ Assert(apiContractSource.Contains("Task<DeviceOperationResult> PauseAsync", Stri
        mainViewModelSource.Contains("BuildLimitedPreview(title", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("Устройства перезагрузятся и временно станут недоступны.", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("new SemaphoreSlim(4, 4)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("var isSmartPauseResume = action is \"Pause\" or \"Resume\"", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SmartActionBatchSize : null", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SmartActionIntervalSeconds : 0", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("await Task.Delay(TimeSpan.FromSeconds(intervalSeconds))", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("var smartBatchCount = (targets.Count + SmartActionBatchSize - 1) / SmartActionBatchSize", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Smart: пачка {currentBatchNumber}/{batchCount}", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("_smartActionBatchSize = preferences.SmartActionBatchSize", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("_smartActionIntervalSeconds = preferences.SmartActionIntervalSeconds", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SmartActionBatchSize = SmartActionBatchSize", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("SmartActionIntervalSeconds = SmartActionIntervalSeconds", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Math.Clamp(value, 1, 512)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Math.Clamp(value, 0, 3600)", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionBatchSize { get; set; } = 50", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionIntervalSeconds { get; set; } = 5", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionBatchSize is < 1 or > 512", StringComparison.Ordinal) &&
+       applicationPreferencesStore.Contains("SmartActionIntervalSeconds is < 0 or > 3600", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Content=\"Smart Pause\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Content=\"Smart Resume\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding PauseDevicesCommand}\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding ResumeDevicesCommand}\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding RebootDevicesCommand}\"", StringComparison.Ordinal),
@@ -641,7 +663,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.20 version source/title, scan duration, table profiles, dynamic Pool/Worker column position restoration, and one-click range interaction regressions.");
+Console.WriteLine("PASS: 0.4.21 version source/title, scan duration, table profiles, dynamic Pool/Worker column position restoration, and one-click range interaction regressions.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");
