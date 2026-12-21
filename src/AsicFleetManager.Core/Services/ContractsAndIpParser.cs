@@ -22,6 +22,7 @@ public interface IMinerApiClient
     Task<DeviceOperationResult> SetCoolingAsync(IPAddress address, MinerCredentials credentials, CoolingSettings settings, CancellationToken cancellationToken);
     Task<DeviceOperationResult> PauseAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken);
     Task<DeviceOperationResult> ResumeAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken);
+    Task<DeviceOperationResult> RestartBosminerAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken);
     Task<DeviceOperationResult> RebootAsync(IPAddress address, MinerCredentials credentials, CancellationToken cancellationToken);
 }
 

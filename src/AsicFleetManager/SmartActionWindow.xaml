@@ -42,13 +42,13 @@
         <TextBox Grid.Column="1" Text="{Binding SmartActionBatchSize, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="От 1 до 512 устройств" />
         <TextBlock Grid.Column="2" Text="Интервал, сек." VerticalAlignment="Center" Margin="18,0,8,0" />
         <TextBox Grid.Column="3" Text="{Binding SmartActionIntervalSeconds, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="От 0 до 3600 секунд; 0 отключает ожидание" />
-        <TextBlock Grid.Column="4" Text="Параметры сохраняются локально. Пауза/остановка очереди применяется после завершения текущей пачки." TextWrapping="Wrap" Foreground="#555555" FontSize="11" Margin="14,0,0,0" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="4" Text="Параметры сохраняются локально. Pause/Stop очереди применяется после завершения текущей пачки." TextWrapping="Wrap" Foreground="#555555" FontSize="11" Margin="14,0,0,0" VerticalAlignment="Center" />
       </Grid>
     </GroupBox>
 
     <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,12,0,0">
-      <Button x:Name="SmartPauseStartButton" Content="Запустить Smart Pause" Height="32" Padding="12,2" Margin="0,0,8,0" Click="SmartPauseStartButton_OnClick" Background="#F8E7E7" BorderBrush="#B85555" />
-      <Button x:Name="SmartResumeStartButton" Content="Запустить Smart Resume" Height="32" Padding="12,2" Click="SmartResumeStartButton_OnClick" Background="#E5F2E7" BorderBrush="#518A5A" />
+      <Button x:Name="SmartPauseStartButton" Content="Run Smart Pause" Height="32" Padding="12,2" Margin="0,0,8,0" Click="SmartPauseStartButton_OnClick" Background="#F8E7E7" BorderBrush="#B85555" />
+      <Button x:Name="SmartResumeStartButton" Content="Run Smart Resume" Height="32" Padding="12,2" Click="SmartResumeStartButton_OnClick" Background="#E5F2E7" BorderBrush="#518A5A" />
     </StackPanel>
 
     <StackPanel Grid.Row="4" Margin="0,12,0,0">
@@ -59,8 +59,8 @@
 
     <DockPanel Grid.Row="5" Margin="0,14,0,0" LastChildFill="False">
       <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-        <Button x:Name="PauseQueueButton" Content="Пауза очереди" Height="30" Padding="10,1" Margin="0,0,6,0" IsEnabled="False" Click="PauseQueueButton_OnClick" />
-        <Button x:Name="ResumeQueueButton" Content="Продолжить очередь" Height="30" Padding="10,1" Margin="0,0,6,0" IsEnabled="False" Click="ResumeQueueButton_OnClick" />
+        <Button x:Name="PauseQueueButton" Content="Pause queue" Height="30" Padding="10,1" Margin="0,0,6,0" IsEnabled="False" Click="PauseQueueButton_OnClick" />
+        <Button x:Name="ResumeQueueButton" Content="Resume queue" Height="30" Padding="10,1" Margin="0,0,6,0" IsEnabled="False" Click="ResumeQueueButton_OnClick" />
         <Button x:Name="StopQueueButton" Content="Стоп" Height="30" Padding="12,1" IsEnabled="False" Click="StopQueueButton_OnClick" />
       </StackPanel>
       <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="Закрыть" Height="30" Padding="14,1" IsCancel="True" Click="CloseButton_OnClick" />

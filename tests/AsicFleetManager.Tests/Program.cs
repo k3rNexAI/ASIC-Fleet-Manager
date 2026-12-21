@@ -482,7 +482,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.25</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.4.26</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -525,13 +525,20 @@ Assert(preferencesSource.Contains("ColumnWidths", StringComparison.Ordinal) &&
     "Именованные профили должны сохранять ширины/порядок/видимость колонок, поддерживать CRUD и применять снимок настроек.");
 Assert(apiContractSource.Contains("Task<DeviceOperationResult> PauseAsync", StringComparison.Ordinal) &&
        apiContractSource.Contains("Task<DeviceOperationResult> ResumeAsync", StringComparison.Ordinal) &&
+       apiContractSource.Contains("Task<DeviceOperationResult> RestartBosminerAsync", StringComparison.Ordinal) &&
        apiContractSource.Contains("Task<DeviceOperationResult> RebootAsync", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/actions/pause", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/actions/resume", StringComparison.Ordinal) &&
+       apiClientSource.Contains("/api/v1/actions/restart", StringComparison.Ordinal) &&
+       apiClientSource.Contains("public async Task<DeviceOperationResult> RestartBosminerAsync", StringComparison.Ordinal) &&
        apiClientSource.Contains("/api/v1/actions/reboot", StringComparison.Ordinal) &&
        apiClientSource.Contains("response.RootElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False)", StringComparison.Ordinal) &&
        apiClientSource.Contains("фактический перезапуск не проверяется", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("RunMinerActionAsync", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RestartBosminerCommand = new(() => RunMinerActionAsync(\"RestartBosminer\", _api.RestartBosminerAsync)", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RestartBosminerCommand.NotifyCanExecuteChanged()", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("RestartBosminerCommand.ExecutionFailed += HandleCommandFailure", StringComparison.Ordinal) &&
+       mainViewModelSource.Contains("Будет перезапущен процесс BOSminer на выбранных ASIC.", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("RunSmartMinerActionAsync", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("BuildLimitedPreview(title", StringComparison.Ordinal) &&
        mainViewModelSource.Contains("Устройства перезагрузятся и временно станут недоступны.", StringComparison.Ordinal) &&
@@ -553,18 +560,20 @@ Assert(apiContractSource.Contains("Task<DeviceOperationResult> PauseAsync", Stri
        applicationPreferencesStore.Contains("SmartActionIntervalSeconds { get; set; } = 5", StringComparison.Ordinal) &&
        applicationPreferencesStore.Contains("SmartActionBatchSize is < 1 or > 512", StringComparison.Ordinal) &&
        applicationPreferencesStore.Contains("SmartActionIntervalSeconds is < 0 or > 3600", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("Content=\"Пауза\"", StringComparison.Ordinal) &&
-       mainWindowXaml.Contains("Content=\"Резюм\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Content=\"Pause\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Content=\"Resume\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Content=\"Restart BOSminer\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Click=\"SmartActionButton_OnClick\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding PauseDevicesCommand}\"", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding ResumeDevicesCommand}\"", StringComparison.Ordinal) &&
+       mainWindowXaml.Contains("Command=\"{Binding RestartBosminerCommand}\"", StringComparison.Ordinal) &&
        smartActionWindowXaml.Contains("Header=\"Диапазон сканирования\"", StringComparison.Ordinal) &&
        smartActionWindowXaml.Contains("Binding SmartActionBatchSize", StringComparison.Ordinal) &&
        smartActionWindowXaml.Contains("Binding SmartActionIntervalSeconds", StringComparison.Ordinal) &&
-       smartActionWindowXaml.Contains("Content=\"Запустить Smart Pause\"", StringComparison.Ordinal) &&
-       smartActionWindowXaml.Contains("Content=\"Запустить Smart Resume\"", StringComparison.Ordinal) &&
-       smartActionWindowXaml.Contains("Content=\"Пауза очереди\"", StringComparison.Ordinal) &&
-       smartActionWindowXaml.Contains("Content=\"Продолжить очередь\"", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Content=\"Run Smart Pause\"", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Content=\"Run Smart Resume\"", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Content=\"Pause queue\"", StringComparison.Ordinal) &&
+       smartActionWindowXaml.Contains("Content=\"Resume queue\"", StringComparison.Ordinal) &&
        smartActionWindowXaml.Contains("Content=\"Стоп\"", StringComparison.Ordinal) &&
        smartActionWindowXaml.Contains("Диапазоны ниже — только сводка", StringComparison.Ordinal) &&
        smartActionWindowCodeBehind.Contains("RangeSummaryGrid.ItemsSource = rangeSummary", StringComparison.Ordinal) &&
@@ -575,7 +584,7 @@ Assert(apiContractSource.Contains("Task<DeviceOperationResult> PauseAsync", Stri
        smartActionWindowCodeBehind.Contains("_queueControl?.Stop()", StringComparison.Ordinal) &&
        smartActionWindowCodeBehind.Contains("Closing += SmartActionWindow_OnClosing", StringComparison.Ordinal) &&
        mainWindowXaml.Contains("Command=\"{Binding RebootDevicesCommand}\"", StringComparison.Ordinal),
-    "Обычные Pause/Resume остаются отдельными командами; Smart-модал показывает только сводку общего выделения по диапазонам и управляет батч-очередью Pause/Resume/Stop.");
+    "Pause/Resume and BOSminer restart remain distinct actions; Smart modal summarizes current selection and controls the queued Pause/Resume/Stop workflow.");
 Assert(apiClientSource.Contains("/api/v1/cooling/state", StringComparison.Ordinal) &&
        apiClientSource.Contains("if (!settings.ApplyMode)", StringComparison.Ordinal) &&
        apiClientSource.Contains("Отметьте применение режима, чтобы задать его явно.", StringComparison.Ordinal) &&
@@ -703,7 +712,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.25 version source/title, responsive scan batching, and table/range interaction regressions.");
+Console.WriteLine("PASS: 0.4.26 version source/title, responsive scan batching, and table/range interaction regressions.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
 Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring freeze and separate settings panels are in place.");

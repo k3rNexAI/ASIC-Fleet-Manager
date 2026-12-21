@@ -477,6 +477,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ApplyPoolsCommand.NotifyCanExecuteChanged();
             PauseDevicesCommand.NotifyCanExecuteChanged();
             ResumeDevicesCommand.NotifyCanExecuteChanged();
+            RestartBosminerCommand.NotifyCanExecuteChanged();
             RebootDevicesCommand.NotifyCanExecuteChanged();
         }
     }
@@ -576,6 +577,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public AsyncRelayCommand ApplyCoolingCommand { get; }
     public AsyncRelayCommand PauseDevicesCommand { get; }
     public AsyncRelayCommand ResumeDevicesCommand { get; }
+    public AsyncRelayCommand RestartBosminerCommand { get; }
     public AsyncRelayCommand RebootDevicesCommand { get; }
     public RelayCommand CancelScanCommand { get; }
     public RelayCommand AddRangeCommand { get; }
@@ -621,6 +623,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ApplyCoolingCommand = new(ApplyCoolingAsync, () => !IsScanning);
         PauseDevicesCommand = new(() => RunMinerActionAsync("Pause", _api.PauseAsync), () => !IsScanning);
         ResumeDevicesCommand = new(() => RunMinerActionAsync("Resume", _api.ResumeAsync), () => !IsScanning);
+        RestartBosminerCommand = new(() => RunMinerActionAsync("RestartBosminer", _api.RestartBosminerAsync), () => !IsScanning);
         RebootDevicesCommand = new(() => RunMinerActionAsync("Reboot", _api.RebootAsync), () => !IsScanning);
         AddRangeCommand = new(AddRange);
         RemoveRangeCommand = new(RemoveSelectedRange, CanRemoveSelectedRange);
@@ -644,6 +647,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ApplyCoolingCommand.ExecutionFailed += HandleCommandFailure;
         PauseDevicesCommand.ExecutionFailed += HandleCommandFailure;
         ResumeDevicesCommand.ExecutionFailed += HandleCommandFailure;
+        RestartBosminerCommand.ExecutionFailed += HandleCommandFailure;
         RebootDevicesCommand.ExecutionFailed += HandleCommandFailure;
 
         var preferences = ApplicationPreferencesStore.Load();
@@ -1612,12 +1616,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             "Pause" => "ПРЕДПРОСМОТР · Приостановить майнинг",
             "Resume" => "ПРЕДПРОСМОТР · Возобновить майнинг",
+            "RestartBosminer" => "ПРЕДПРОСМОТР · Restart BOSminer",
             _ => "ПРЕДПРОСМОТР · Перезагрузить устройства"
         };
         var impact = action switch
         {
             "Pause" => "Майнинг на выбранных устройствах будет остановлен до команды Resume.",
             "Resume" => "Майнинг на выбранных устройствах будет возобновлён.",
+            "RestartBosminer" => "Будет перезапущен процесс BOSminer на выбранных ASIC. Операционная система устройства не перезагрузится; майнинг временно прервётся.",
             _ => "Устройства перезагрузятся и временно станут недоступны. Успешный ответ API подтверждает приём команды, но не факт завершения перезапуска."
         };
         var preview = BuildLimitedPreview(title, targets.Count,
@@ -1634,7 +1640,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             var result = await execute(row.Snapshot.Address, CurrentCredentials(), CancellationToken.None);
             row.Operation = result.Success
-                ? action == "Reboot" ? "Reboot принят API" : $"{action} принят API"
+                ? action switch
+                {
+                    "Reboot" => "Reboot принят API",
+                    "RestartBosminer" => "Restart BOSminer принят API",
+                    _ => $"{action} принят API"
+                }
                 : result.Message;
             return result;
         });
