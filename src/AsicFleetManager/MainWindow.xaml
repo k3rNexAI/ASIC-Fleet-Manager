@@ -44,6 +44,7 @@
           <Button Content="Scan" Width="72" Height="25" Padding="5,1" VerticalContentAlignment="Center" HorizontalContentAlignment="Center" Command="{Binding ScanCommand}" Background="#E3EFFA" BorderBrush="#4B86B7" FontWeight="SemiBold" />
           <Button Content="Стоп" Width="64" Height="25" Padding="5,1" Command="{Binding CancelScanCommand}" IsEnabled="{Binding IsScanning, Mode=OneWay}" />
           <Button Content="Настройки…" Width="102" Height="25" Padding="5,1" Click="SettingsButton_OnClick" ToolTip="Учётные данные, сканирование и таблица" />
+          <Button Content="Firmware beta" Width="90" Height="25" Padding="3,1" Click="FirmwareButton_OnClick" ToolTip="Экспериментальное обновление выбранных ASIC с Braiins OS; stock install не поддерживается" />
           <Border Width="1" Height="19" Margin="5,0" Background="{StaticResource BorderBrush}" />
           <Button Content="Pause" Width="58" Height="25" Padding="3,1" Command="{Binding PauseDevicesCommand}" ToolTip="Pause mining on selected online ASICs using the standard queue" />
           <Button Content="Resume" Width="66" Height="25" Padding="3,1" Command="{Binding ResumeDevicesCommand}" ToolTip="Resume mining on selected online ASICs using the standard queue" />

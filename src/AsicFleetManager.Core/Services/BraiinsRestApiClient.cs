@@ -18,6 +18,11 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         PooledConnectionLifetime = TimeSpan.FromMinutes(2),
         ConnectTimeout = TimeSpan.FromSeconds(3)
     }) { Timeout = TimeSpan.FromSeconds(30) };
+    private static readonly HttpClient FirmwareHttp = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        ConnectTimeout = TimeSpan.FromSeconds(5)
+    }) { Timeout = TimeSpan.FromMinutes(10) };
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -39,6 +44,7 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
                        FirstString(root, "bos_version", "version") ??
                        FirstString(root, "version") ?? "—";
         var model = BraiinsMinerDetailsParser.ReadModel(root) ?? "Неизвестная модель";
+        var firmwareIdentity = BraiinsFirmwareCompatibility.ReadIdentity(root);
         var supported = ReadTunerTypes(constraints?.RootElement);
         var current = ReadCurrentTuner(configuration?.RootElement);
         // configuration/miner already includes pool_groups; avoid a separate pools endpoint during scans.
@@ -60,6 +66,8 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         {
             Address = address,
             Model = model,
+            Platform = firmwareIdentity.Platform,
+            ControlBoardSocFamily = firmwareIdentity.ControlBoardSocFamily,
             FirmwareVersion = firmware,
             Status = "Онлайн · Braiins REST",
             CurrentTuner = current,
@@ -590,6 +598,49 @@ public sealed class BraiinsRestApiClient : IMinerApiClient
         var token = FirstString(response.RootElement, "token") ?? FirstString(response.RootElement, "session_token") ??
                     throw new InvalidOperationException("Braiins API не вернул токен сессии.");
         return token;
+    }
+
+    /// <summary>
+    /// Uploads an already checksum- and signature-verified SSH upgrade archive. This is BOS-to-BOS
+    /// only; it is not an initial stock-to-BOS installer. HTTP 204 means accepted, not completed.
+    /// </summary>
+    public async Task<DeviceOperationResult> UpgradeSystemAsync(
+        IPAddress address, MinerCredentials credentials, byte[] verifiedArchive, bool discardSettings, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(verifiedArchive);
+        var host = address.ToString();
+        if (verifiedArchive.Length == 0 || verifiedArchive.Length > 100 * 1024 * 1024)
+            return new(host, false, "Размер прошивки пуст или превышает ограничение 100 MiB.");
+
+        var token = await LoginAsync(address, credentials, ct);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(verifiedArchive)).ToLowerInvariant();
+        using var multipart = new MultipartFormDataContent();
+        var metadata = JsonSerializer.Serialize(new
+        {
+            size = verifiedArchive.LongLength,
+            hash,
+            discard_settings = discardSettings,
+            disable_cleanup = false
+        }, JsonOptions);
+        var metadataPart = new StringContent(metadata, Encoding.UTF8, "application/json");
+        multipart.Add(metadataPart, "metadata");
+        var dataPart = new ByteArrayContent(verifiedArchive);
+        dataPart.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        multipart.Add(dataPart, "data", "firmware.tar.gz");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"http://{address}/api/v1/upgrade/system-upgrade")
+        {
+            Content = multipart
+        };
+        request.Headers.TryAddWithoutValidation("Authorization", token);
+        using var response = await FirmwareHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode)
+            return new(host, false, response.StatusCode == System.Net.HttpStatusCode.Conflict
+                ? "ASIC отклонил обновление: уже выполняется системная задача (HTTP 409). Повтор не выполнялся."
+                : $"ASIC отклонил обновление (HTTP {(int)response.StatusCode}). Повтор не выполнялся.");
+        if (response.StatusCode != System.Net.HttpStatusCode.NoContent)
+            return new(host, false, $"Неожиданный успешный HTTP {(int)response.StatusCode}; результат обновления не подтверждён. Повтор не выполнялся.");
+        return new(host, true, "ASIC принял системное обновление (HTTP 204); завершение и повторная доступность устройства не подтверждены.");
     }
 
     private static async Task<JsonDocument> GetJsonAsync(IPAddress address, string path, string token, CancellationToken ct) =>

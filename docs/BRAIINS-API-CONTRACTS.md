@@ -36,6 +36,14 @@ REST OpenAPI подтверждает `PUT /api/v1/cooling/mode`. Тело за�
 
 ## Целевые официальные источники
 
+## Экспериментальное обновление системы Braiins OS
+
+Официальная REST-операция — `POST /api/v1/upgrade/system-upgrade`, multipart/form-data. Сначала отправляется `metadata` (`application/json`) с `size` и `hash` — десятичный размер и SHA-256 hex точных байтов архива — затем `data` как бинарный пакет. В metadata также передаются `discard_settings` (по умолчанию `false`) и `disable_cleanup` (в реализации `false`). Приложение ограничивает архив 100 MiB, сверяет опубликованный `.checksum` sidecar и detached `.asc` подпись ключа с закреплённым fingerprint `210C54F2DED0F605F54A0A8F51B09A57616D9548`.
+
+Успешный контракт для текущей реализации — HTTP `204 No Content`, означающий принятие system task, но не завершение обновления/перезагрузки. HTTP `409 Conflict` означает, что системная задача уже выполняется. Автоматических повторов нет, поскольку после timeout результат отправки может быть неопределённым. В используемом контракте нет проверки завершения через task polling; после ответа 204 необходимо независимо проверить последующую доступность и версию ASIC.
+
+UI допускает только два строгих mapping из `GET /api/v1/miner/details`: platform enum `ZYNQ_BM3_AM2` (6) вместе с `control_board_soc_family=ZYNQ` (4) → `zynq-bm3-am2`; `CVITEK_BM1_AM2` (7) вместе с `CVITEK` (1) → `cvitek-bm1-am2`. Любая неизвестная/несовпадающая пара блокируется. Модель ASIC не используется как подмена control-board идентификатора. Из официального feed выбираются только SSH `.tar.gz` архивы; SD `.img` не являются payload этого endpoint. Первоначальная установка со stock firmware и restore выполняются отдельными официальными процедурами Braiins Toolbox, не этой функцией.
+
 - Braiins Public REST OpenAPI JSON (версия может меняться; при последнем чтении `latest` поле `info.version` вернуло 1.8.0): https://developer.braiins-os.com/latest/openapi.json
 - Braiins Public REST API documentation: https://developer.braiins-os.com/latest/openapi.html
 - Официальная схема hashboard stats и `highest_chip_temp`: https://raw.githubusercontent.com/braiins/bos-plus-api/main/proto/bos/v1/miner.proto
@@ -46,5 +54,7 @@ REST OpenAPI подтверждает `PUT /api/v1/cooling/mode`. Тело за�
 - Официальный Public API changelog: https://academy.braiins.com/braiins-os/papi-changelog
 - Описание DPS: https://academy.braiins.com/braiins-os/dps
 - Continuous Tuner: https://academy.braiins.com/braiins-os/continuous-tuning
+- Braiins firmware feed: https://feeds.braiins-os.com/
+- Braiins Toolbox firmware procedures: https://academy.braiins.com/en/braiins-toolbox/cmd-firmware
 
 REST поля и примеры выше сверены с OpenAPI JSON и официальными protobuf-схемами; для установленного устройства его API/firmware остаются источником применимых constraints и read-back. REST API не следует смешивать с gRPC сериализацией; имена oneof-вариантов в REST payload берутся из OpenAPI JSON mapping.

@@ -2072,6 +2072,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private MinerCredentials CurrentCredentials() => new(Username.Trim(), Password);
 
+    /// <summary>Returns credentials for an explicitly opened operation; never persists this copy.</summary>
+    public MinerCredentials GetMinerCredentials() => CurrentCredentials();
+
     private static DeviceRow FailedRow(IPAddress address, string message) => new()
     {
         Snapshot = new MinerSnapshot { Address = address, Status = "Нет ответа", Error = message }

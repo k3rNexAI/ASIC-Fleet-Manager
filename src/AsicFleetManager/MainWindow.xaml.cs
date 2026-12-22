@@ -436,6 +436,21 @@ public partial class MainWindow : Window
         new SmartActionWindow(_viewModel, selectedRows, rangeSummary) { Owner = this }.ShowDialog();
     }
 
+    private void FirmwareButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        var selectedOnline = _viewModel.GetSelectedDeviceRows()
+            .Where(row => row.Snapshot.Error is null)
+            .Select(row => row.Snapshot)
+            .ToArray();
+        if (selectedOnline.Length == 0)
+        {
+            MessageBox.Show(this, "Сначала выберите онлайн ASIC в таблице. Firmware операции не запускаются по всему списку автоматически.",
+                "Firmware · эксперимент", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        new FirmwareWindow(selectedOnline, _viewModel.GetMinerCredentials()) { Owner = this }.ShowDialog();
+    }
+
     private void ApplyColumnWidths()
     {
         var savedWidths = _viewModel.TableSettings.ColumnWidths;

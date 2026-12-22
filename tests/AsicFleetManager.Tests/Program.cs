@@ -275,6 +275,21 @@ using var bosminerOnlyUptimeDocument = JsonDocument.Parse(bosminerOnlyUptimeJson
 Assert(BraiinsMetricsParser.ReadElapsedSeconds(bosminerOnlyUptimeDocument.RootElement) is null,
     "Elapsed must not fall back to bosminer uptime when system uptime is absent.");
 
+using var zynqIdentityDocument = JsonDocument.Parse("""{"platform":7,"control_board_soc_family":4}""");
+var zynqIdentity = BraiinsFirmwareCompatibility.ReadIdentity(zynqIdentityDocument.RootElement);
+Assert(zynqIdentity == new BraiinsFirmwareIdentity("ZYNQ_BM3_AM2", "ZYNQ") &&
+       BraiinsFirmwareCompatibility.IsCompatible(zynqIdentity, "zynq-bm3-am2") &&
+       !BraiinsFirmwareCompatibility.IsCompatible(zynqIdentity, "cvitek-bm1-am2"),
+    "Firmware compatibility must require both the exact API platform and control-board SoC family.");
+using var camelIdentityDocument = JsonDocument.Parse("""{"platform":"PLATFORM_CVITEK_BM1_AM2","controlBoardSocFamily":"CONTROL_BOARD_SOC_FAMILY_CVITEK"}""");
+var cvitekIdentity = BraiinsFirmwareCompatibility.ReadIdentity(camelIdentityDocument.RootElement);
+Assert(BraiinsFirmwareCompatibility.IsCompatible(cvitekIdentity, "cvitek-bm1-am2"),
+    "Firmware board identity must support protobuf JSON enum names and camelCase properties.");
+using var unknownIdentityDocument = JsonDocument.Parse("""{"platform":0,"control_board_soc_family":0}""");
+var unknownIdentity = BraiinsFirmwareCompatibility.ReadIdentity(unknownIdentityDocument.RootElement);
+Assert(unknownIdentity.Platform == "UNKNOWN" && !BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(unknownIdentity, out _),
+    "Unknown board/platform identity must refuse firmware selection instead of guessing from ASIC model.");
+
 try
 {
     IpAddressParser.ParseMany("0.0.0.0/0", maximum: 16);
@@ -289,6 +304,10 @@ var repositoryRoot = FindRepositoryRoot();
 var appXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "App.xaml"));
 var mainWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml"));
 var mainWindowCodeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "MainWindow.xaml.cs"));
+var firmwareWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "FirmwareWindow.xaml"));
+var firmwareWindowSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "FirmwareWindow.xaml.cs"));
+var firmwareFeedSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager.Core", "Services", "BraiinsFirmwareFeedClient.cs"));
+var firmwareCompatibilitySource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager.Core", "Services", "BraiinsFirmwareCompatibility.cs"));
 var smartActionWindowXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SmartActionWindow.xaml"));
 var smartActionWindowCodeBehind = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "SmartActionWindow.xaml.cs"));
 var batchConfirmationXaml = File.ReadAllText(Path.Combine(repositoryRoot, "src", "AsicFleetManager", "BatchConfirmationWindow.xaml"));
@@ -482,7 +501,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.4.27</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.5.0</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -709,6 +728,22 @@ Assert(batchConfirmationXaml.Contains("Content=\"Отмена\"", StringComparis
        !batchConfirmationXaml.Contains("Width=\"95\"", StringComparison.Ordinal) &&
        !batchConfirmationXaml.Contains("Width=\"105\"", StringComparison.Ordinal),
     "Кнопки диалога должны быть одинаковой высоты, а ширина — определяться текстом и отступами.");
+Assert(firmwareWindowXaml.Contains("ЭКСПЕРИМЕНТАЛЬНО", StringComparison.Ordinal) &&
+       firmwareWindowXaml.Contains("initial install", StringComparison.Ordinal) &&
+       firmwareWindowSource.Contains("_devices.Where(device => device.Compatible)", StringComparison.Ordinal) &&
+       firmwareWindowSource.Contains("CancellationToken.None", StringComparison.Ordinal) &&
+       firmwareWindowSource.Contains("Повтор не выполнялся", StringComparison.Ordinal) &&
+       firmwareFeedSource.Contains("210C54F2DED0F605F54A0A8F51B09A57616D9548", StringComparison.Ordinal) &&
+       firmwareFeedSource.Contains("SHA256.HashData", StringComparison.Ordinal) &&
+       firmwareFeedSource.Contains("VerifyPinnedSignature", StringComparison.Ordinal) &&
+       firmwareCompatibilitySource.Contains("ControlBoardSocFamily", StringComparison.Ordinal),
+    "Experimental firmware workflow must warn about the install limitation, verify pinned signature/hash, and refuse unknown board targets.");
+Assert(apiClientSource.Contains("/api/v1/upgrade/system-upgrade", StringComparison.Ordinal) &&
+       apiClientSource.Contains("discard_settings = discardSettings", StringComparison.Ordinal) &&
+       apiClientSource.Contains("multipart.Add(metadataPart, \"metadata\")", StringComparison.Ordinal) &&
+       apiClientSource.Contains("multipart.Add(dataPart, \"data\",", StringComparison.Ordinal) &&
+       apiClientSource.Contains("HTTP 204", StringComparison.Ordinal),
+    "System upgrade must use metadata-first multipart with exact official metadata and distinguish acceptance from completion.");
 
 Console.WriteLine("PASS: IP parser tests (range, CIDR, uniqueness, upper-bound overflow, safety limit).");
 Console.WriteLine("PASS: Braiins miner details model extraction from nested miner_identity.miner_model and camelCase payloads.");
@@ -719,7 +754,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.4.27 version source/title, responsive scan batching, and table/range interaction regressions.");
+Console.WriteLine("PASS: 0.5.0 version source/title, responsive scan batching, and table/range interaction regressions.");
 Console.WriteLine("PASS: Restart BOSminer dispatch returns before REST completion, limits command-start concurrency to four, blocks duplicate dispatch, and updates each ASIC row asynchronously without claiming restart completion.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
@@ -727,6 +762,7 @@ Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring 
 Console.WriteLine("PASS: live hashrate trend colors, bounded preview, manual concurrency, compact ranges, and removed auto-import.");
 Console.WriteLine("PASS: pixel-scrolling range list, independent pool/worker visibility, configurable table font, and equal-height content-sized confirmation buttons.");
 Console.WriteLine("PASS: 0/3–3/3 hashboard and 1/4–4/4 fan filters with safe handling of missing telemetry and visible horizontal scrolling.");
+Console.WriteLine("PASS: experimental BOS system-upgrade gate, board/platform matching, SHA-256 and pinned detached-signature workflow regressions.");
 
 static string FindRepositoryRoot()
 {

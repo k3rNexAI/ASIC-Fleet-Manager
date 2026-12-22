@@ -58,6 +58,8 @@ public sealed record MinerSnapshot
     public required IPAddress Address { get; init; }
     public string Host => Address.ToString();
     public string Model { get; init; } = "Неизвестная модель";
+    public string Platform { get; init; } = "UNKNOWN";
+    public string ControlBoardSocFamily { get; init; } = "UNKNOWN";
     public string FirmwareVersion { get; init; } = "—";
     public string Status { get; init; } = "Не проверен";
     public string? Error { get; init; }
