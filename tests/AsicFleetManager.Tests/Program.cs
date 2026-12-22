@@ -1,4 +1,6 @@
 using System.Net;
+using System.Formats.Tar;
+using System.Text;
 using System.Text.Json;
 using AsicFleetManager.Core.Domain;
 using AsicFleetManager.Core.Services;
@@ -6,6 +8,28 @@ using AsicFleetManager.Core.Services;
 static void Assert(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
+}
+
+static byte[] CreateUpgradeBundle(string platform, string mode)
+{
+    using var archive = new MemoryStream();
+    using (var writer = new TarWriter(archive, leaveOpen: true))
+    {
+        var root = $"sysupgrade-{platform}";
+        writer.WriteEntry(new PaxTarEntry(TarEntryType.Directory, root));
+        void Add(string name, string content)
+        {
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, $"{root}/{name}")
+            {
+                DataStream = new MemoryStream(Encoding.UTF8.GetBytes(content))
+            });
+        }
+        Add("MODE", mode);
+        Add("CONTROL", $"BOARD={platform}\n");
+        Add("COMMAND", "UPGRADE_FW_VERSION=\"26.11.1-plus\"");
+        Add("rootfs.img", "fixture-rootfs");
+    }
+    return archive.ToArray();
 }
 
 var range = IpAddressParser.ParseMany("10.0.0.1-10.0.0.3");
@@ -285,24 +309,54 @@ using var camelIdentityDocument = JsonDocument.Parse("""{"platform":"PLATFORM_CV
 var cvitekIdentity = BraiinsFirmwareCompatibility.ReadIdentity(camelIdentityDocument.RootElement);
 Assert(BraiinsFirmwareCompatibility.IsCompatible(cvitekIdentity, "cvitek-bm1-am2"),
     "Firmware board identity must support protobuf JSON enum names and camelCase properties.");
-using var amlIdentityDocument = JsonDocument.Parse("""{"platform":2,"control_board_soc_family":3}""");
+using var amlIdentityDocument = JsonDocument.Parse("""{"platform":4,"control_board_soc_family":3}""");
 var amlIdentity = BraiinsFirmwareCompatibility.ReadIdentity(amlIdentityDocument.RootElement);
-Assert(amlIdentity == new BraiinsFirmwareIdentity("AM2_S17", "AML") &&
-       BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(amlIdentity, out var amlFeedPlatform) && amlFeedPlatform == "am2-s17" &&
-       BraiinsFirmwareCompatibility.IsCompatible(amlIdentity, "am2-s17") &&
-       !BraiinsFirmwareCompatibility.IsCompatible(amlIdentity, "zynq-bm3-am2"),
-    "Only exact AM2_S17 + AML identity may map to the verified legacy am2-s17 SSH archive.");
-using var unsupportedAmlIdentityDocument = JsonDocument.Parse("""{"platform":4,"control_board_soc_family":3}""");
-var unsupportedAmlIdentity = BraiinsFirmwareCompatibility.ReadIdentity(unsupportedAmlIdentityDocument.RootElement);
+Assert(amlIdentity == new BraiinsFirmwareIdentity("AM3_AML", "AML") &&
+       BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(amlIdentity, out var amlFeedPlatform) && amlFeedPlatform == "am3-aml" &&
+       BraiinsFirmwareCompatibility.IsCompatible(amlIdentity, "am3-aml") &&
+       !BraiinsFirmwareCompatibility.IsCompatible(amlIdentity, "am3-bbb"),
+    "Only exact AM3_AML + AML identity may map to the AM3 Amlogic system-upgrade archive.");
 using var bbbIdentityDocument = JsonDocument.Parse("""{"platform":3,"control_board_soc_family":2}""");
 var bbbIdentity = BraiinsFirmwareCompatibility.ReadIdentity(bbbIdentityDocument.RootElement);
-Assert(!BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(unsupportedAmlIdentity, out _) &&
-       !BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(bbbIdentity, out _),
-    "AM3_AML without a matching signed SSH archive and BBB without a verified NAND package must remain blocked.");
-Assert(BraiinsFirmwareFeedClient.GetPlatformFromArchiveFileName("braiins-os_am2-s17_ssh_2023-11-20-0-b982cd98-23.10.1-plus.tar.gz") == "am2-s17" &&
-       BraiinsFirmwareFeedClient.GetPlatformFromArchiveFileName("braiins-os_am3-bbb_2023-11-20-0-b982cd98-23.10.1-plus.img") is null &&
-       BraiinsFirmwareFeedClient.GetPlatformFromArchiveFileName("firmware_2023-05-04-0-9b223345-23.03.1-plus_omap.tar") is null,
-    "Catalog filter must expose AML SSH tar.gz candidates only and must not route BBB SD images or unverified OMAP tar files to REST.");
+Assert(bbbIdentity == new BraiinsFirmwareIdentity("AM3_BBB", "BBB") &&
+       BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(bbbIdentity, out var bbbFeedPlatform) && bbbFeedPlatform == "am3-bbb" &&
+       BraiinsFirmwareCompatibility.IsCompatible(bbbIdentity, "am3-bbb") &&
+       !BraiinsFirmwareCompatibility.IsCompatible(bbbIdentity, "am3-aml"),
+    "Only exact AM3_BBB + BBB identity may map to the BBB NAND system-upgrade archive.");
+using var s17IdentityDocument = JsonDocument.Parse("""{"platform":2,"control_board_soc_family":3}""");
+var s17Identity = BraiinsFirmwareCompatibility.ReadIdentity(s17IdentityDocument.RootElement);
+Assert(!BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(s17Identity, out _) &&
+       !BraiinsFirmwareCompatibility.IsCompatible(s17Identity, "am3-aml"),
+    "AM2_S17 must not be treated as the user's AM3 Amlogic S19/S21 target.");
+const string amlFeedFile = "firmware_2026-12-07-0-15edd583-26.11.1-plus_aarch64_armv8-a.tar";
+const string bbbFeedIndexFile = "sd-firmware_2026-12-07-0-15edd583-26.11.1-plus_omap.tar";
+Assert(BraiinsFirmwareFeedClient.GetPlatformFromArchiveFileName("braiins-os_am2-s17_ssh_2023-11-20-0-b982cd98-23.10.1-plus.tar.gz") is null &&
+       BraiinsFirmwareFeedClient.GetPlatformFromArchiveFileName("braiins-os_zynq-bm3-am2_ssh_2026-12-07-0-15edd583-26.11.1-plus.tar.gz") == "zynq-bm3-am2" &&
+       BraiinsFirmwareFeedClient.GetPlatformSystemUpgradeFileName("am3-aml", amlFeedFile, "26.11.1") == amlFeedFile &&
+       BraiinsFirmwareFeedClient.GetPlatformSystemUpgradeFileName("am3-aml", amlFeedFile, "26.11") is null &&
+       BraiinsFirmwareFeedClient.GetPlatformSystemUpgradeFileName("am3-bbb", bbbFeedIndexFile, "26.11.1") == bbbFeedIndexFile[3..] &&
+       BraiinsFirmwareFeedClient.GetPlatformSystemUpgradeFileName("am3-bbb", "firmware_2026-12-07-0-15edd583-26.11.1-plus_omap.tar", "26.11.1") is null,
+    "Catalog must omit S17 and SD payloads, match exact releases, and derive the hidden BBB NAND filename only from its indexed SD build.");
+BraiinsFirmwareFeedClient.ValidateNandSystemUpgradeBundle(CreateUpgradeBundle("am3-aml", "nand"), "am3-aml");
+BraiinsFirmwareFeedClient.ValidateNandSystemUpgradeBundle(CreateUpgradeBundle("am3-bbb", "nand"), "am3-bbb");
+try
+{
+    BraiinsFirmwareFeedClient.ValidateNandSystemUpgradeBundle(CreateUpgradeBundle("am3-bbb", "sd"), "am3-bbb");
+    throw new InvalidOperationException("A BBB SD-mode bundle must not pass the NAND REST-upgrade gate.");
+}
+catch (InvalidDataException)
+{
+    // A mode mismatch is a required rejection.
+}
+try
+{
+    BraiinsFirmwareFeedClient.ValidateNandSystemUpgradeBundle(CreateUpgradeBundle("am3-bbb", "nand"), "am3-aml");
+    throw new InvalidOperationException("A board-mismatched bundle must not pass the NAND REST-upgrade gate.");
+}
+catch (InvalidDataException)
+{
+    // A board mismatch is a required rejection.
+}
 using var unknownIdentityDocument = JsonDocument.Parse("""{"platform":0,"control_board_soc_family":0}""");
 var unknownIdentity = BraiinsFirmwareCompatibility.ReadIdentity(unknownIdentityDocument.RootElement);
 Assert(unknownIdentity.Platform == "UNKNOWN" && !BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(unknownIdentity, out _),
@@ -519,7 +573,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.5.1</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.5.2</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -748,14 +802,22 @@ Assert(batchConfirmationXaml.Contains("Content=\"Отмена\"", StringComparis
     "Кнопки диалога должны быть одинаковой высоты, а ширина — определяться текстом и отступами.");
 Assert(firmwareWindowXaml.Contains("ЭКСПЕРИМЕНТАЛЬНО", StringComparison.Ordinal) &&
        firmwareWindowXaml.Contains("initial install", StringComparison.Ordinal) &&
+       firmwareWindowXaml.Contains("AM3_AML + AML", StringComparison.Ordinal) &&
+       firmwareWindowXaml.Contains("AM3_BBB + BBB", StringComparison.Ordinal) &&
+       firmwareWindowXaml.Contains("AM2-S17 не поддерживается", StringComparison.Ordinal) &&
+       firmwareWindowXaml.Contains("MODE=nand", StringComparison.Ordinal) &&
        firmwareWindowSource.Contains("_devices.Where(device => device.Compatible)", StringComparison.Ordinal) &&
        firmwareWindowSource.Contains("CancellationToken.None", StringComparison.Ordinal) &&
+       firmwareWindowSource.Contains("selected.Any(row => row.Platform == \"AM3_BBB\")", StringComparison.Ordinal) &&
+       firmwareWindowSource.Contains("приложение не определяет загрузку с NAND или SD", StringComparison.Ordinal) &&
        firmwareWindowSource.Contains("Повтор не выполнялся", StringComparison.Ordinal) &&
        firmwareFeedSource.Contains("210C54F2DED0F605F54A0A8F51B09A57616D9548", StringComparison.Ordinal) &&
        firmwareFeedSource.Contains("SHA256.HashData", StringComparison.Ordinal) &&
        firmwareFeedSource.Contains("VerifyPinnedSignature", StringComparison.Ordinal) &&
+       firmwareFeedSource.Contains("OfficialChecksumOnly", StringComparison.Ordinal) &&
+       firmwareFeedSource.Contains("ValidateNandSystemUpgradeBundle", StringComparison.Ordinal) &&
        firmwareCompatibilitySource.Contains("ControlBoardSocFamily", StringComparison.Ordinal),
-    "Experimental firmware workflow must warn about the install limitation, verify pinned signature/hash, and refuse unknown board targets.");
+    "Experimental firmware must disclose the weaker AM3 trust model, validate the NAND board/mode, map S19/S21 AML and BBB precisely, and refuse unknown targets.");
 Assert(apiClientSource.Contains("/api/v1/upgrade/system-upgrade", StringComparison.Ordinal) &&
        apiClientSource.Contains("discard_settings = discardSettings", StringComparison.Ordinal) &&
        apiClientSource.Contains("multipart.Add(metadataPart, \"metadata\")", StringComparison.Ordinal) &&
@@ -772,7 +834,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.5.1 version source/title, responsive scan batching, and table/range interaction regressions.");
+Console.WriteLine("PASS: 0.5.2 version source/title, responsive scan batching, and table/range interaction regressions.");
 Console.WriteLine("PASS: Restart BOSminer dispatch returns before REST completion, limits command-start concurrency to four, blocks duplicate dispatch, and updates each ASIC row asynchronously without claiming restart completion.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
@@ -780,7 +842,7 @@ Console.WriteLine("PASS: compact scan settings moved to preferences; monitoring 
 Console.WriteLine("PASS: live hashrate trend colors, bounded preview, manual concurrency, compact ranges, and removed auto-import.");
 Console.WriteLine("PASS: pixel-scrolling range list, independent pool/worker visibility, configurable table font, and equal-height content-sized confirmation buttons.");
 Console.WriteLine("PASS: 0/3–3/3 hashboard and 1/4–4/4 fan filters with safe handling of missing telemetry and visible horizontal scrolling.");
-Console.WriteLine("PASS: experimental BOS system-upgrade gate, board/platform matching, SHA-256 and pinned detached-signature workflow regressions.");
+Console.WriteLine("PASS: experimental BOS system-upgrade gate, exact AM3 AML/BBB mapping, NAND-mode/board archive validation, checksum-only disclosure, and pinned signature regressions.");
 
 static string FindRepositoryRoot()
 {

@@ -7,7 +7,7 @@
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Border Grid.Row="0" Padding="8" Margin="0,0,0,8" Background="#FFF5E5" BorderBrush="#D9A441" BorderThickness="1">
       <TextBlock TextWrapping="Wrap" Foreground="#704B00">
-        <Run Text="ЭКСПЕРИМЕНТАЛЬНО. Обновление разрешено только для уже работающей Braiins OS; initial install со stock firmware здесь не реализован. Поддержаны SSH-пакеты Zynq/Cvitek и legacy Amlogic AM2-S17 (последний найденный пакет — BOS 23.10.1, не текущая версия). Совместимость проверяется по API platform и контрольной плате. BBB NAND upgrade через этот REST feed не подтверждён; BBB .img — SD-образ и не отправляется в system-upgrade. Используйте официальный Braiins Toolbox для BBB и initial install. Архив проверяется по SHA-256 и detached GPG-подписи ключа Braiins. Устройство может стать недоступно. HTTP 204 означает принятие, а не завершение." />
+        <Run Text="ЭКСПЕРИМЕНТАЛЬНО. Только обновление уже работающей Braiins OS через system-upgrade; initial install со stock firmware не реализован. Поддерживаются точные пары API: Zynq/Cvitek, AM3_AML + AML (Amlogic-варианты S19/S21) и AM3_BBB + BBB (только NAND). AM2-S17 не поддерживается. Zynq/Cvitek требуют SHA-256 и закреплённую GPG-подпись; AM3 AML/BBB feed публикует только SHA-256 по HTTPS без detached GPG-подписи — это явно менее сильная проверка. Для обеих AM3-плат дополнительно проверяются MODE=nand и точный BOARD внутри архива; SD-пакеты и .img исключены. Для BBB приложение не умеет определить тип загрузочного носителя: выбирайте BBB только если подтверждено, что он работает с NAND; при SD-boot используйте Braiins Toolbox. Настройки по умолчанию сохраняются. ASIC может стать недоступен; HTTP 204 означает принятие задачи, а не завершение. Перед массовым обновлением рекомендуется отдельный тест на одном разрешённом ASIC." />
       </TextBlock>
     </Border>
     <Grid Grid.Row="1" Margin="0,0,0,8">
@@ -36,7 +36,7 @@
       <TextBlock x:Name="ProgressText" Grid.Column="2" VerticalAlignment="Center" Text="Готово к проверке" />
     </Grid>
     <DockPanel Grid.Row="4" LastChildFill="False">
-      <TextBlock DockPanel.Dock="Left" Text="Для установки со stock firmware используйте официальный Braiins Toolbox." VerticalAlignment="Center" Foreground="#555" />
+      <TextBlock DockPanel.Dock="Left" Text="Используйте только на проверенно совместимых ASIC; обновление на физическом устройстве ещё не испытывалось." VerticalAlignment="Center" Foreground="#555" />
       <Button x:Name="UpgradeButton" DockPanel.Dock="Right" Content="Проверить и обновить выбранные" Padding="10,5" Margin="8,0,0,0" Click="UpgradeButton_OnClick" />
       <Button DockPanel.Dock="Right" Content="Закрыть" Padding="10,5" Margin="8,0,0,0" IsCancel="True" />
     </DockPanel>

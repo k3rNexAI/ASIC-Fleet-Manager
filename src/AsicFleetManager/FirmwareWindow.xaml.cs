@@ -66,12 +66,12 @@ public partial class FirmwareWindow : Window
         try
         {
             ArtifactCombo.ItemsSource = null;
-            ProgressText.Text = "Поиск SSH-пакетов…";
+            ProgressText.Text = "Поиск system-upgrade пакетов…";
             _artifacts = await _feed.GetSystemUpgradeArchivesAsync(release.Version, CancellationToken.None);
             ArtifactCombo.ItemsSource = _artifacts;
             if (_artifacts.Count > 0) ArtifactCombo.SelectedIndex = 0;
             UpdateCompatibility();
-            ProgressText.Text = _artifacts.Count == 0 ? "Нет поддерживаемых REST-пакетов в релизе" : $"Найдено пакетов: {_artifacts.Count}";
+            ProgressText.Text = _artifacts.Count == 0 ? "Нет поддерживаемых REST-пакетов в релизе" : $"Найдено system-upgrade пакетов: {_artifacts.Count}";
         }
         catch (Exception error)
         {
@@ -105,7 +105,7 @@ public partial class FirmwareWindow : Window
     {
         if (_busy || ArtifactCombo.SelectedItem is not BraiinsFirmwareArtifact artifact)
         {
-            MessageBox.Show(this, "Выберите релиз и поддерживаемый SSH-пакет.", "Firmware", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, "Выберите релиз и поддерживаемый system-upgrade пакет.", "Firmware", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var selected = DeviceGrid.SelectedItems.OfType<FirmwareDeviceRow>().ToArray();
@@ -117,8 +117,11 @@ public partial class FirmwareWindow : Window
         var settingsChoice = DiscardSettingsCheckBox.IsChecked == true
             ? "После обновления настройки будут сброшены."
             : "Настройки будут сохранены (discard_settings=false).";
+        var bbbNandWarning = selected.Any(row => row.Platform == "AM3_BBB")
+            ? "\n\nBBB/NAND: приложение не определяет загрузку с NAND или SD. Продолжайте только если каждый выбранный BBB работает с NAND; для SD-boot используйте Braiins Toolbox."
+            : "";
         var confirm = MessageBox.Show(this,
-            $"Будет загружен и криптографически проверен официальный пакет BOS {artifact.Version} для {artifact.Platform}, затем последовательно отправлен на {selected.Length} ASIC.\n\n{settingsChoice}\n\nОперация предназначена только для уже работающей Braiins OS. ASIC может стать недоступным; приложение не проверяет завершение обновления и не повторяет запросы. Продолжить?",
+            $"Будет загружен официальный пакет BOS {artifact.Version} для {artifact.Platform}, проверен ({artifact.VerificationDescription}) и последовательно отправлен на {selected.Length} ASIC.{bbbNandWarning}\n\n{settingsChoice}\n\nОперация предназначена только для уже работающей Braiins OS. ASIC может стать недоступным; приложение не проверяет завершение обновления и не повторяет запросы. Продолжить?",
             "Подтверждение экспериментального обновления", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirm != MessageBoxResult.Yes) return;
 
@@ -126,10 +129,10 @@ public partial class FirmwareWindow : Window
         try
         {
             ProgressBar.Value = 0;
-            ProgressText.Text = "Загрузка и проверка SHA-256 / подписи…";
+            ProgressText.Text = "Загрузка и проверка пакета…";
             var progress = new Progress<double>(value => ProgressBar.Value = value);
             var archive = await _feed.DownloadAndVerifyAsync(artifact, progress, CancellationToken.None);
-            ProgressText.Text = $"Проверка пройдена · пакет {archive.Length:N0} байт";
+            ProgressText.Text = $"Проверка пройдена · {artifact.VerificationDescription} · {archive.Length:N0} байт";
             for (var index = 0; index < selected.Length; index++)
             {
                 var row = selected[index];
