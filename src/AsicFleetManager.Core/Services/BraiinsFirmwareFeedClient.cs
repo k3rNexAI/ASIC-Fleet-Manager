@@ -9,7 +9,8 @@ namespace AsicFleetManager.Core.Services;
 public sealed record BraiinsFirmwareRelease(string Version);
 public sealed record BraiinsFirmwareArtifact(string Version, string FileName, string Platform, Uri DownloadUri)
 {
-    public string Description => $"BOS {Version} · {Platform} · {FileName}";
+    public string Description => $"BOS {Version} · {Platform} · {FileName}" +
+        (Platform == "am2-s17" ? " · LEGACY (Amlogic / AM2-S17)" : "");
 }
 
 /// <summary>Read-only catalog and verifier for official Braiins feed system-upgrade archives.</summary>
@@ -45,13 +46,21 @@ public sealed class BraiinsFirmwareFeedClient
             if (!file.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ||
                 file.EndsWith(".asc.tar.gz", StringComparison.OrdinalIgnoreCase) ||
                 file.Contains("/", StringComparison.Ordinal)) continue;
-            var platform = file.Contains("zynq-bm3-am2", StringComparison.OrdinalIgnoreCase) ? "zynq-bm3-am2" :
-                file.Contains("cvitek-bm1-am2", StringComparison.OrdinalIgnoreCase) ? "cvitek-bm1-am2" : "";
             // Only feed archives explicitly marked as SSH builds and mapped to a confirmed REST platform are candidates.
-            if (platform.Length == 0 || !file.Contains("_ssh_", StringComparison.OrdinalIgnoreCase)) continue;
+            var platform = GetPlatformFromArchiveFileName(file);
+            if (platform is null) continue;
             result.Add(new(version, file, platform, new Uri(releaseUri, file)));
         }
         return result.OrderBy(item => item.Platform, StringComparer.Ordinal).ToArray();
+    }
+
+    public static string? GetPlatformFromArchiveFileName(string file)
+    {
+        if (!file.Contains("_ssh_", StringComparison.OrdinalIgnoreCase)) return null;
+        if (file.Contains("am2-s17", StringComparison.OrdinalIgnoreCase)) return "am2-s17";
+        if (file.Contains("zynq-bm3-am2", StringComparison.OrdinalIgnoreCase)) return "zynq-bm3-am2";
+        if (file.Contains("cvitek-bm1-am2", StringComparison.OrdinalIgnoreCase)) return "cvitek-bm1-am2";
+        return null;
     }
 
     public async Task<byte[]> DownloadAndVerifyAsync(BraiinsFirmwareArtifact artifact, IProgress<double>? progress, CancellationToken cancellationToken)

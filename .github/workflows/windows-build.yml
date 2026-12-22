@@ -45,4 +45,11 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$env:GITHUB_REF_NAME" artifacts/win-x64/AsicFleetManager.exe --title "$env:GITHUB_REF_NAME" --generate-notes
+        shell: pwsh
+        run: |
+          $notesPath = "docs/releases/$env:GITHUB_REF_NAME.md"
+          if (Test-Path $notesPath) {
+            gh release create "$env:GITHUB_REF_NAME" artifacts/win-x64/AsicFleetManager.exe --title "$env:GITHUB_REF_NAME" --notes-file $notesPath
+          } else {
+            gh release create "$env:GITHUB_REF_NAME" artifacts/win-x64/AsicFleetManager.exe --title "$env:GITHUB_REF_NAME" --generate-notes
+          }

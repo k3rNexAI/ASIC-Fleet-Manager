@@ -7,7 +7,7 @@
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Border Grid.Row="0" Padding="8" Margin="0,0,0,8" Background="#FFF5E5" BorderBrush="#D9A441" BorderThickness="1">
       <TextBlock TextWrapping="Wrap" Foreground="#704B00">
-        <Run Text="ЭКСПЕРИМЕНТАЛЬНО. Обновление разрешено только для уже работающей Braiins OS; initial install со stock firmware здесь не реализован. Только SSH-пакеты Zynq/Cvitek из официального feed, совместимость проверяется по API platform и контрольной плате. Образ проверяется SHA-256 и detached GPG-подписью ключа Braiins с закреплённым fingerprint. Устройство может стать недоступно. HTTP 204 означает принятие, а не завершение." />
+        <Run Text="ЭКСПЕРИМЕНТАЛЬНО. Обновление разрешено только для уже работающей Braiins OS; initial install со stock firmware здесь не реализован. Поддержаны SSH-пакеты Zynq/Cvitek и legacy Amlogic AM2-S17 (последний найденный пакет — BOS 23.10.1, не текущая версия). Совместимость проверяется по API platform и контрольной плате. BBB NAND upgrade через этот REST feed не подтверждён; BBB .img — SD-образ и не отправляется в system-upgrade. Используйте официальный Braiins Toolbox для BBB и initial install. Архив проверяется по SHA-256 и detached GPG-подписи ключа Braiins. Устройство может стать недоступно. HTTP 204 означает принятие, а не завершение." />
       </TextBlock>
     </Border>
     <Grid Grid.Row="1" Margin="0,0,0,8">

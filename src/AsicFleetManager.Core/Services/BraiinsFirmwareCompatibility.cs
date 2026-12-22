@@ -30,6 +30,7 @@ public static class BraiinsFirmwareCompatibility
     {
         feedPlatform = identity.Platform switch
         {
+            "AM2_S17" when identity.ControlBoardSocFamily == "AML" => "am2-s17",
             "ZYNQ_BM3_AM2" when identity.ControlBoardSocFamily == "ZYNQ" => "zynq-bm3-am2",
             "CVITEK_BM1_AM2" when identity.ControlBoardSocFamily == "CVITEK" => "cvitek-bm1-am2",
             _ => ""

@@ -285,6 +285,24 @@ using var camelIdentityDocument = JsonDocument.Parse("""{"platform":"PLATFORM_CV
 var cvitekIdentity = BraiinsFirmwareCompatibility.ReadIdentity(camelIdentityDocument.RootElement);
 Assert(BraiinsFirmwareCompatibility.IsCompatible(cvitekIdentity, "cvitek-bm1-am2"),
     "Firmware board identity must support protobuf JSON enum names and camelCase properties.");
+using var amlIdentityDocument = JsonDocument.Parse("""{"platform":2,"control_board_soc_family":3}""");
+var amlIdentity = BraiinsFirmwareCompatibility.ReadIdentity(amlIdentityDocument.RootElement);
+Assert(amlIdentity == new BraiinsFirmwareIdentity("AM2_S17", "AML") &&
+       BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(amlIdentity, out var amlFeedPlatform) && amlFeedPlatform == "am2-s17" &&
+       BraiinsFirmwareCompatibility.IsCompatible(amlIdentity, "am2-s17") &&
+       !BraiinsFirmwareCompatibility.IsCompatible(amlIdentity, "zynq-bm3-am2"),
+    "Only exact AM2_S17 + AML identity may map to the verified legacy am2-s17 SSH archive.");
+using var unsupportedAmlIdentityDocument = JsonDocument.Parse("""{"platform":4,"control_board_soc_family":3}""");
+var unsupportedAmlIdentity = BraiinsFirmwareCompatibility.ReadIdentity(unsupportedAmlIdentityDocument.RootElement);
+using var bbbIdentityDocument = JsonDocument.Parse("""{"platform":3,"control_board_soc_family":2}""");
+var bbbIdentity = BraiinsFirmwareCompatibility.ReadIdentity(bbbIdentityDocument.RootElement);
+Assert(!BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(unsupportedAmlIdentity, out _) &&
+       !BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(bbbIdentity, out _),
+    "AM3_AML without a matching signed SSH archive and BBB without a verified NAND package must remain blocked.");
+Assert(BraiinsFirmwareFeedClient.GetPlatformFromArchiveFileName("braiins-os_am2-s17_ssh_2023-11-20-0-b982cd98-23.10.1-plus.tar.gz") == "am2-s17" &&
+       BraiinsFirmwareFeedClient.GetPlatformFromArchiveFileName("braiins-os_am3-bbb_2023-11-20-0-b982cd98-23.10.1-plus.img") is null &&
+       BraiinsFirmwareFeedClient.GetPlatformFromArchiveFileName("firmware_2023-05-04-0-9b223345-23.03.1-plus_omap.tar") is null,
+    "Catalog filter must expose AML SSH tar.gz candidates only and must not route BBB SD images or unverified OMAP tar files to REST.");
 using var unknownIdentityDocument = JsonDocument.Parse("""{"platform":0,"control_board_soc_family":0}""");
 var unknownIdentity = BraiinsFirmwareCompatibility.ReadIdentity(unknownIdentityDocument.RootElement);
 Assert(unknownIdentity.Platform == "UNKNOWN" && !BraiinsFirmwareCompatibility.TryGetSystemUpgradePlatform(unknownIdentity, out _),
@@ -501,7 +519,7 @@ Assert(mainWindowXaml.Contains("Header=\"Target\" SortMemberPath=\"TargetSortVal
        mainWindowXaml.Contains("PreviewMouseMove=\"RangeGrid_OnPreviewMouseMove\"", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("RangeGrid_OnPreviewMouseMove", StringComparison.Ordinal),
     "В таблице должны быть target, approximate power и fan counts, scan duration, а диапазон следует за курсором.");
-Assert(csprojSource.Contains("<Version>0.5.0</Version>", StringComparison.Ordinal) &&
+Assert(csprojSource.Contains("<Version>0.5.1</Version>", StringComparison.Ordinal) &&
        csprojSource.Contains("<AssemblyVersion>$(Version).0</AssemblyVersion>", StringComparison.Ordinal) &&
        csprojSource.Contains("<InformationalVersion>$(Version)</InformationalVersion>", StringComparison.Ordinal) &&
        mainWindowCodeBehind.Contains("Assembly.GetName().Version", StringComparison.Ordinal),
@@ -754,7 +772,7 @@ Console.WriteLine("PASS: ASIC Web UI opens via row double-click without a dedica
 Console.WriteLine("PASS: Miner Login is in a separate settings window; three independent pool rows omit group name.");
 Console.WriteLine("PASS: device table displays pool URLs/workers and supports prioritized multi-column sorting.");
 Console.WriteLine("PASS: Braiins hashrate, approximate power, configured targets, fan RPM counts, and system uptime parsing.");
-Console.WriteLine("PASS: 0.5.0 version source/title, responsive scan batching, and table/range interaction regressions.");
+Console.WriteLine("PASS: 0.5.1 version source/title, responsive scan batching, and table/range interaction regressions.");
 Console.WriteLine("PASS: Restart BOSminer dispatch returns before REST completion, limits command-start concurrency to four, blocks duplicate dispatch, and updates each ASIC row asynchronously without claiming restart completion.");
 Console.WriteLine("PASS: cell copy, column reorder, horizontal scroll, all range toggles, and persistent table preferences.");
 Console.WriteLine("PASS: copying pool settings clears passwords returned unavailable by the API.");
